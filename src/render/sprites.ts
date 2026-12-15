@@ -1,6 +1,6 @@
 import type { EnemyKind, TowerKind } from '../types';
 import { ENEMY_LOOKS, humanoid, paintEnemyFrame, paintStatusIcon, WALK_FRAMES } from './enemyArt';
-import { darken, glowBlob, lighten, lumpy, makeCanvas, paintSprite, rgba, seeded, softShadow, tinted, type Ctx, type Sprite } from './paint';
+import { darken, edged, glowBlob, lighten, lumpy, makeCanvas, paintSprite, rgba, seeded, softShadow, tinted, type Ctx, type Sprite } from './paint';
 import { drawTowerSprite } from './towerArt';
 
 export interface EnemySpriteSet {
@@ -67,10 +67,10 @@ function keepTower(ctx: Ctx, cx: number, base: number, top: number, rx: number, 
 }
 
 function paintKeep(): Sprite {
-  const W = 92;
-  const H = 120;
+  const W = 128;
+  const H = 128;
   const ax = W / 2;
-  const ay = H - 14;
+  const ay = H - 22;
   return paintSprite(W, H, ax, ay, (ctx) => {
     const stone = '#d9d3c4';
     const roof = '#2f5ea8';
@@ -320,7 +320,7 @@ export class SpriteCache {
     let s = this.enemies.get(kind);
     if (s) return s;
     const frames: Sprite[] = [];
-    for (let i = 0; i < WALK_FRAMES; i++) frames.push(paintEnemyFrame(kind, i));
+    for (let i = 0; i < WALK_FRAMES; i++) frames.push(edged(paintEnemyFrame(kind, i)));
     s = {
       frames,
       flash: frames.map((f) => tinted(f, '#ffffff', 0.85)),

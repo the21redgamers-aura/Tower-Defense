@@ -265,18 +265,31 @@ export function paintWorldMap(canvas: HTMLCanvasElement, cleared: (id: number) =
     const a = nodes[i];
     const b = nodes[i + 1];
     if (!a || !b) continue;
-    const mx = (a.x + b.x) / 2 + (b.y - a.y) * 0.15;
-    const my = (a.y + b.y) / 2 - (b.x - a.x) * 0.15;
-    ctx.strokeStyle = 'rgba(20,12,6,0.55)';
-    ctx.lineWidth = 3.2;
-    ctx.setLineDash([]);
+    // a winding trail: a gentle bend plus a small meander, sampled as a polyline
+    const mx = (a.x + b.x) / 2 + (b.y - a.y) * 0.08;
+    const my = (a.y + b.y) / 2 - (b.x - a.x) * 0.08;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const nx = -(b.y - a.y) / (len || 1);
+    const ny = (b.x - a.x) / (len || 1);
+    const steps = Math.max(12, Math.round(len / 6));
     ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.quadraticCurveTo(mx, my, b.x, b.y);
+    for (let k = 0; k <= steps; k++) {
+      const t = k / steps;
+      const qx = (1 - t) * (1 - t) * a.x + 2 * (1 - t) * t * mx + t * t * b.x;
+      const qy = (1 - t) * (1 - t) * a.y + 2 * (1 - t) * t * my + t * t * b.y;
+      const wob = Math.sin(t * Math.PI * 3 + i * 1.7) * Math.sin(t * Math.PI) * 5;
+      if (k === 0) ctx.moveTo(qx + nx * wob, qy + ny * wob);
+      else ctx.lineTo(qx + nx * wob, qy + ny * wob);
+    }
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(20,12,6,0.45)';
+    ctx.lineWidth = 3.4;
     ctx.stroke();
-    ctx.strokeStyle = cleared(i) ? '#f0d080' : '#d8c8a0';
-    ctx.lineWidth = 1.6;
-    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = cleared(i) ? 'rgba(240,208,128,0.95)' : 'rgba(216,200,160,0.75)';
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([4, 4]);
     ctx.stroke();
   }
   ctx.setLineDash([]);

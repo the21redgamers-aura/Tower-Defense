@@ -239,7 +239,9 @@ function paintGround(ctx: Ctx, grid: Grid, pal: BiomePalette, K: number, seed: n
       }
 
       // water with shallows, foam and a sandy shore
-      const wa = sample(fields.water, sx, sy);
+      const edgeN = (base - 0.5) * 0.45 + (detail - 0.5) * 0.18;
+      const organic = (v: number): number => v + edgeN * 4 * v * (1 - v);
+      const wa = organic(sample(fields.water, sx, sy));
       if (wa > 0.15) {
         const shore = sstep(0.15, 0.4, wa) * (1 - sstep(0.45, 0.55, wa));
         c = lerp3(c, SH, shore * 0.85);
@@ -247,16 +249,18 @@ function paintGround(ctx: Ctx, grid: Grid, pal: BiomePalette, K: number, seed: n
         if (t > 0) {
           const depth = sstep(0.55, 0.95, wa + (detail - 0.5) * 0.2);
           let wc = lerp3(WA[1], WA[0], depth);
-          const foam = 1 - Math.min(1, Math.abs(wa - 0.56) * 22);
-          if (foam > 0) wc = lerp3(wc, [230, 245, 245], foam * 0.55);
-          const ripple = Math.sin(wx * 0.35 + wy * 0.12 + detail * 9);
-          if (ripple > 0.92) wc = lerp3(wc, [255, 255, 255], 0.12);
+          // wet dark lip at the waterline, broken foam only in places, soft sky reflections
+          wc = lerp3(wc, [wc[0] * 0.6, wc[1] * 0.6, wc[2] * 0.62], (1 - sstep(0.5, 0.62, wa)) * 0.6);
+          const foam = (1 - Math.min(1, Math.abs(wa - 0.57) * 16)) * sstep(0.55, 0.75, detail);
+          if (foam > 0) wc = lerp3(wc, [215, 232, 230], foam * 0.3);
+          const ripple = Math.sin(wx * 0.3 + wy * 0.1 + detail * 7) * 0.5 + 0.5;
+          wc = lerp3(wc, [235, 245, 255], ripple * ripple * ripple * 0.07 * depth);
           c = lerp3(c, wc, t);
         }
       }
 
       // bog: dark mud with glossy puddles
-      const bg = sample(fields.bog, sx, sy);
+      const bg = organic(sample(fields.bog, sx, sy));
       if (bg > 0.2) {
         const t = sstep(0.35, 0.6, bg);
         let bc = lerp3(BG[0], BG[1], sstep(0.4, 0.7, detail));
@@ -265,7 +269,7 @@ function paintGround(ctx: Ctx, grid: Grid, pal: BiomePalette, K: number, seed: n
       }
 
       // lava fields: crusted rock with glowing fissures
-      const lv = sample(fields.lava, sx, sy);
+      const lv = organic(sample(fields.lava, sx, sy));
       if (lv > 0.15) {
         const t = sstep(0.3, 0.55, lv);
         let lc: RGB = lerp3(LC, [LC[0] * 0.6, LC[1] * 0.6, LC[2] * 0.6], detail);
@@ -625,17 +629,35 @@ export function bakeTerrain(grid: Grid, biome: Biome, K = 2): HTMLCanvasElement 
     for (let tx = 0; tx < COLS; tx++) {
       const k = grid.kind(tx, ty);
       if (k !== 'grass' && k !== 'high' && k !== 'tree') continue;
-      const n = k === 'tree' ? 2 : 3;
+      // Scattered single blades in a few shades read as texture, not as stamped clumps.
+      const n = k === 'tree' ? 14 : 30;
       for (let i = 0; i < n; i++) {
-        const x = tx * TILE + 3 + rnd() * (TILE - 6);
-        const y = ty * TILE + 4 + rnd() * (TILE - 6);
-        ctx.strokeStyle = rgba(rnd() > 0.5 ? pal.tuft : lighten(pal.grass[1], 0.15), 0.75);
-        ctx.lineWidth = 0.7;
-        for (let b = 0; b < 5; b++) {
-          const bx = x + (b - 2) * 0.9;
+        const x = tx * TILE + rnd() * TILE;
+        const y = ty * TILE + rnd() * TILE;
+        const shade = rnd();
+        ctx.strokeStyle = shade < 0.45 ? rgba(pal.tuft, 0.35 + rnd() * 0.25) : rgba(lighten(pal.grass[1], 0.1 + shade * 0.2), 0.22 + rnd() * 0.2);
+        ctx.lineWidth = 0.35 + rnd() * 0.35;
+        const len = 1.6 + rnd() * 2.6;
+        const lean = (rnd() - 0.5) * 2.2;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.quadraticCurveTo(x + lean * 0.3, y - len * 0.6, x + lean, y - len);
+        ctx.stroke();
+      }
+      // an occasional fuller clump, never the same shape twice
+      if (rnd() < 0.3) {
+        const x = tx * TILE + 4 + rnd() * (TILE - 8);
+        const y = ty * TILE + 6 + rnd() * (TILE - 8);
+        const blades = 4 + Math.floor(rnd() * 5);
+        ctx.strokeStyle = rgba(pal.tuft, 0.55);
+        ctx.lineWidth = 0.55;
+        for (let b = 0; b < blades; b++) {
+          const a = -Math.PI / 2 + (rnd() - 0.5) * 1.6;
+          const len = 2.5 + rnd() * 3;
+          const bx = x + (rnd() - 0.5) * 3;
           ctx.beginPath();
           ctx.moveTo(bx, y);
-          ctx.quadraticCurveTo(bx + (b - 2) * 0.6, y - 2.5, bx + (b - 2) * 1.2 + (rnd() - 0.5), y - 3.5 - rnd() * 2);
+          ctx.quadraticCurveTo(bx + Math.cos(a) * len * 0.4, y + Math.sin(a) * len * 0.6, bx + Math.cos(a) * len, y + Math.sin(a) * len);
           ctx.stroke();
         }
       }

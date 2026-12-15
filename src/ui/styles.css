@@ -177,7 +177,7 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--gold); }
 .pip.lock { background: #3a1a16; box-shadow: inset 0 0 0 1px #6a2a24; }
 .crownbtn { background: linear-gradient(#c49a46, #6e4c18); border-color: var(--gold); color: #fff6dc; }
 
-.overlay-top { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: min(520px, 90%); }
+.overlay-top { position: absolute; top: calc(var(--pad-y, 0px) + 8px); left: 50%; transform: translateX(-50%); pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: min(520px, 90%); }
 .bossbar { width: 100%; background: #120a08d8; border: 1px solid #a8443a; border-radius: 8px; padding: 4px 8px 6px; display: none; box-shadow: 0 4px 14px #000a; }
 .bossbar.show { display: block; }
 .bossbar .nm { font-family: var(--title); font-size: 13px; color: #ffc6b8; text-align: center; font-weight: 700; letter-spacing: 0.08em; }
@@ -187,9 +187,9 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--gold); }
 .banner { font-family: var(--title); font-size: 26px; color: var(--gold); text-shadow: 0 2px 4px #000, 0 0 16px #e6a84a90; font-weight: 700; letter-spacing: 0.06em; opacity: 0; transition: opacity 0.3s; text-align: center; }
 .banner.show { opacity: 1; }
 .banner small { display: block; font-family: var(--font); font-size: 13px; color: #ffc6b8; letter-spacing: 0.02em; }
-.toast { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); background: #2a100ce8; border: 1px solid var(--bad); color: #ffd8d0; padding: 6px 14px; border-radius: 99px; font-size: 14px; pointer-events: none; opacity: 0; transition: opacity 0.2s; }
+.toast { position: absolute; bottom: calc(var(--pad-y, 0px) + 14px); left: 50%; transform: translateX(-50%); background: #2a100ce8; border: 1px solid var(--bad); color: #ffd8d0; padding: 6px 14px; border-radius: 99px; font-size: 14px; pointer-events: none; opacity: 0; transition: opacity 0.2s; }
 .toast.show { opacity: 1; }
-.champbar { position: absolute; left: 8px; bottom: 8px; display: none; gap: 6px; align-items: center; background: linear-gradient(#262119e8, #17140fe8); border: 1px solid var(--gold2); border-radius: 10px; padding: 6px 8px; box-shadow: 0 4px 16px #000a; }
+.champbar { position: absolute; left: calc(var(--pad-x, 0px) + 8px); bottom: calc(var(--pad-y, 0px) + 8px); display: none; gap: 6px; align-items: center; background: linear-gradient(#262119e8, #17140fe8); border: 1px solid var(--gold2); border-radius: 10px; padding: 6px 8px; box-shadow: 0 4px 16px #000a; }
 .champbar.show { display: flex; }
 .champ-info { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .champ-crown { width: 26px; height: auto; }

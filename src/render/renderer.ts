@@ -193,16 +193,17 @@ export class Renderer {
       const x = a.x * TILE;
       const y = a.y * TILE;
       if (a.kind === 'water') {
-        ctx.strokeStyle = '#e8fbff';
-        ctx.lineWidth = 0.8;
+        ctx.strokeStyle = '#d8eef2';
+        ctx.lineWidth = 0.5;
+        ctx.lineCap = 'round';
         for (let i = 0; i < 2; i++) {
           const ph = t * 0.6 + a.x * 1.7 + a.y * 2.3 + i * 3.1;
           const px = x + 6 + (Math.sin(ph) * 0.5 + 0.5) * 20;
           const py = y + 8 + i * 12 + Math.sin(ph * 1.3) * 2;
-          ctx.globalAlpha = 0.12 + 0.14 * (Math.sin(ph * 2) * 0.5 + 0.5);
+          ctx.globalAlpha = 0.05 + 0.1 * (Math.sin(ph * 2) * 0.5 + 0.5);
           ctx.beginPath();
-          ctx.moveTo(px - 4, py);
-          ctx.quadraticCurveTo(px, py - 1.5, px + 4, py);
+          ctx.moveTo(px - 3, py);
+          ctx.quadraticCurveTo(px, py - 0.6, px + 3, py);
           ctx.stroke();
         }
         ctx.globalAlpha = 1;

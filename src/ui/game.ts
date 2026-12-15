@@ -190,6 +190,10 @@ export class GameSession {
     const r = this.stage.getBoundingClientRect();
     if (r.width < 10 || r.height < 10) return;
     this.renderer.resize(r.width, r.height);
+    // Keep the overlays (wave banner, toasts, champion bar) on the map, not on the letterbox bars.
+    const c = this.renderer.canvas.getBoundingClientRect();
+    this.stage.style.setProperty('--pad-y', `${Math.max(0, (r.height - c.height) / 2)}px`);
+    this.stage.style.setProperty('--pad-x', `${Math.max(0, (r.width - c.width) / 2)}px`);
   }
 
   frame(dt: number): void {

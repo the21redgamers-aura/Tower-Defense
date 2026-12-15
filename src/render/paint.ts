@@ -66,6 +66,24 @@ export function tinted(s: Sprite, color: string, alpha = 1): Sprite {
   return { ...s, canvas: c };
 }
 
+/** Adds a thin, soft dark edge around a sprite so it separates from busy ground. */
+export function edged(s: Sprite, color = 'rgba(12,9,6,0.42)', px = 0.5): Sprite {
+  const [c, ctx] = makeCanvas(s.canvas.width, s.canvas.height);
+  const d = px * RES;
+  ctx.globalAlpha = 1;
+  // stamp the silhouette in 8 directions, then darken it to the edge colour
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    ctx.drawImage(s.canvas, Math.cos(a) * d, Math.sin(a) * d);
+  }
+  ctx.globalCompositeOperation = 'source-in';
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.drawImage(s.canvas, 0, 0);
+  return { ...s, canvas: c };
+}
+
 // ---------------- colour ----------------
 
 export function rgb(hex: string): [number, number, number] {

@@ -166,7 +166,7 @@ export const MAPS: readonly MapDef[] = [
     budgetMult: 0.6,
     briefing:
       'The Rotfen has swallowed the last road. Four fissures ring an isolated Astral Keep in the heart of the mire, and the dead will come from every direction at once. A flooded moat rings the Keep with only two crossings, west and east. Bog tiles (dark mud) can be walked but not built on. Lich King Malakor himself leads this host.',
-    overworld: [0.62, 0.7],
+    overworld: [0.8, 0.7],
   },
   {
     id: 5, name: 'The Obsidian Citadel', region: 'The Shadow Veil', mode: 'hybrid', biome: 'citadel', badge: 'Brutal',
