@@ -1,0 +1,29 @@
+export interface InfoEntry {
+  id: string;
+  name: string;
+  icon: string;
+  desc: string;
+  detail: string;
+}
+
+export const STATUS_INFO: readonly InfoEntry[] = [
+  { id: 'poison', name: 'Poison', icon: 'poison', desc: 'Stacking true damage over time.', detail: 'Up to 10 stacks; each deals the strongest applied poison DPS. New stacks refresh the duration. Bosses take 50% poison damage. Sources: Sylvan Thornward, Plague Bloom.' },
+  { id: 'burn', name: 'Burn', icon: 'burn', desc: 'Single-instance true damage over time.', detail: 'Only the strongest burn applies; reapplying refreshes duration. Sources: Sunfire Alchemist, Magma Crater ground fire, Cataclysm Meteor.' },
+  { id: 'chill', name: 'Chill', icon: 'chill', desc: 'Slows movement; builds toward Freeze.', detail: 'Slow uses the strongest source, capped at 60%. Each chill hit adds 1 build-up; 5 build-up freezes for 1s. Sources: Frostweaver Spire.' },
+  { id: 'freeze', name: 'Freeze', icon: 'freeze', desc: 'Completely stops a foe.', detail: 'After a freeze, the target is immune to new freezes for 2.5s (it is slowed 50% instead). Bosses are never frozen: they receive a 50% slow. Shatter Lance and Ice Shatter deal bonus damage to chilled or frozen foes.' },
+  { id: 'shred', name: 'Armor Shred', icon: 'shred', desc: 'Each stack removes 10% armor.', detail: 'Up to 5 stacks for 4s. Five stacks fully shatter an Ironbound Orc\'s 50% plate. Sources: Dwarven Mortar, Sunfire Alchemist.' },
+  { id: 'stun', name: 'Stun', icon: 'stun', desc: 'Stops movement and abilities.', detail: 'Duration is the longest active stun. After a stun the target has 50% stun resistance for 1.5s. Bosses take 25% stun duration. Sources: Thunderclap, Earthshaker Howitzer, Cataclysm Meteor, Tempest Wrath.' },
+  { id: 'vuln', name: 'Vulnerability', icon: 'vuln', desc: 'Takes extra damage from all towers.', detail: 'The strongest source applies (Liquid Fire +35%, Philosopher\'s Nova +50%); it does not stack. Sources: Sunfire Alchemist (Liquid Fire), Philosopher\'s Nova.' },
+  { id: 'shield', name: 'Bone Shield', icon: 'shield', desc: 'Absorbs damage before HP.', detail: 'Lich King Malakor periodically gains a shield worth 15% of his max HP. Stormcaller Shieldbreaker bolts strip it instantly.' },
+];
+
+export const MECHANICS: readonly { name: string; text: string }[] = [
+  { name: 'Damage & Armor', text: 'Physical damage is reduced by armor (minus 10% per Shred stack and any armor pierce), capped at 75%. Magic damage is reduced by magic resistance. Holy damage ignores both. Shadow Wraiths take +50% from magic and holy.' },
+  { name: 'Open-Field Mazing', text: 'On Open-Field and Hybrid maps there are no fixed roads for swarmers. They follow a breadth-first flow field toward the Astral Keep and route around your towers. You may sculpt mazes freely, but you can never seal every path: the ghost turns red with "Cannot block all paths!".' },
+  { name: 'Flyers', text: 'Gargoyles fly straight from their spawn to the Keep, ignoring roads and mazes. Mortars and Thornwards cannot hit them; every other tower can.' },
+  { name: 'Ascendant Champion', text: 'Once per battle, pay 350 gold to crown any Tier 3+ tower. It gains +35% damage, +20% attack speed, +15% range, earns XP up to Level 10 (+4% damage per level) and unlocks two active abilities on Q and W.' },
+  { name: 'Dual-Path Towers', text: 'Advanced towers have two specializations of 4 tiers each. Either path may reach Tier 2 freely, but once one path reaches Tier 3 the other is locked at Tier 2 (4-2 and 2-4 builds).' },
+  { name: 'Economy', text: 'Kills pay bounty that grows each wave. Clearing a wave pays 30 + 5 x wave gold. Calling the next wave early pays 3 gold per second skipped. With Gnomish Banking you earn 5% interest (max 40) after every wave. Selling refunds 75% (85% with Fair Salvage).' },
+  { name: 'Difficulty', text: 'Apprentice: 20 lives, standard foes. Veteran: 15 lives, +25% HP, faster waves, variants arrive earlier, 2x shards. Archmage: 10 lives, +50% HP, empowered elites and bosses, 3x shards.' },
+  { name: 'Endless', text: 'Endless Freeplay never ends. Every 5 waves a mutator (Swarm Surge, Armored Vanguard, Shadow Rush, Aerial Raid, Boss Rush) takes over; after wave 50 two stack. A boss arrives every 10 waves. Each 10 waves of your personal best earns an Astral Shard.' },
+];

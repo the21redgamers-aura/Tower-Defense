@@ -1,0 +1,33 @@
+import type { AbilityId, BossKind, EnemyKind, MutatorId, TowerKind } from '../types';
+
+/** Simulation -> presentation events. The sim never reads these back. */
+export type GameEvent =
+  | { t: 'fire'; tower: TowerKind; x: number; y: number }
+  | { t: 'hit'; x: number; y: number; color: string }
+  | { t: 'explode'; x: number; y: number; r: number; fire: boolean }
+  | { t: 'pulse'; x: number; y: number; r: number; color: string }
+  | { t: 'beam'; x1: number; y1: number; x2: number; y2: number; power: number }
+  | { t: 'zap'; pts: number[]; heavy: boolean }
+  | { t: 'damage'; x: number; y: number; amount: number; crit: boolean }
+  | { t: 'death'; kind: EnemyKind; x: number; y: number; bounty: number; boss: boolean }
+  | { t: 'leak'; lives: number; kind: EnemyKind }
+  | { t: 'gold'; x: number; y: number; amount: number }
+  | { t: 'waveStart'; wave: number; boss: BossKind | null; mutators: MutatorId[] }
+  | { t: 'waveClear'; wave: number; bonus: number; interest: number; heal: number }
+  | { t: 'bossSpawn'; kind: BossKind }
+  | { t: 'bossAbility'; kind: BossKind; name: string; x: number; y: number; r: number }
+  | { t: 'freeze'; x: number; y: number }
+  | { t: 'heal'; x: number; y: number }
+  | { t: 'summon'; x: number; y: number }
+  | { t: 'phase'; x: number; y: number }
+  | { t: 'build'; x: number; y: number; tower: TowerKind }
+  | { t: 'upgrade'; x: number; y: number }
+  | { t: 'sell'; x: number; y: number; refund: number }
+  | { t: 'crown'; x: number; y: number }
+  | { t: 'levelUp'; x: number; y: number; level: number }
+  | { t: 'ability'; id: AbilityId; x: number; y: number }
+  | { t: 'starfall'; x: number; y: number }
+  | { t: 'shake'; amount: number }
+  | { t: 'victory' }
+  | { t: 'defeat' }
+  | { t: 'error'; message: string };

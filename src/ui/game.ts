@@ -1,0 +1,707 @@
+import { audio } from '../audio/audio';
+import { DIFFICULTY } from '../data/difficulty';
+import { ENEMIES } from '../data/enemies';
+import { EPILOGUE, MAPS } from '../data/maps';
+import { MUTATORS } from '../data/mutators';
+import { TOWERS, buildCost } from '../data/towers';
+import { abilityCooldown, MAX_CHAMPION_LEVEL } from '../engine/champion';
+import { CHAMPION_COST, COLS, ROWS, TILE } from '../engine/constants';
+import { earlyCallBonus, starsFor, xpForLevel } from '../engine/economy';
+import type { Tower } from '../engine/entities';
+import type { GameEvent } from '../engine/events';
+import { FixedLoop } from '../engine/loop';
+import { towerDps, towerRange, towerRate } from '../engine/towers';
+import { nextUpgrade, type PathId } from '../engine/upgrades';
+import { previewCounts } from '../engine/waves';
+import { World } from '../engine/world';
+import { Renderer, type Ghost } from '../render/renderer';
+import { sprites } from '../render/sprites';
+import { TARGET_MODES, TOWER_KINDS, type Difficulty, type MapDef, type TargetMode, type TowerKind } from '../types';
+import type { App } from './app';
+import { clear, h, img, setText, stars } from './dom';
+
+const MODE_NAMES: Record<TargetMode, string> = { first: 'First', last: 'Last', strongest: 'Strongest', closest: 'Closest' };
+const SPEEDS = [1, 2, 3] as const;
+
+/** One battle: owns the World, the renderer, the fixed-step loop and the in-game DOM. */
+export class GameSession {
+  readonly world: World;
+  private readonly renderer: Renderer;
+  private readonly loop: FixedLoop;
+  private readonly el: HTMLElement;
+  private readonly stage: HTMLElement;
+  private readonly side: HTMLElement;
+  private paused = false;
+  private speed = 1;
+  private placing: TowerKind | null = null;
+  private selected: Tower | null = null;
+  private hoverTile: { tx: number; ty: number } | null = null;
+  private hoverTower: Tower | null = null;
+  private ended = false;
+  private alpha = 0;
+  private sideDirty = true;
+  private sideKey = '';
+  private toastT = 0;
+  private bannerT = 0;
+  private lastTap = { t: 0, tx: -1, ty: -1 };
+  private readonly ro: ResizeObserver | null;
+  private readonly unbind: (() => void)[] = [];
+
+  // HUD refs
+  private readonly hLives: HTMLElement;
+  private readonly hGold: HTMLElement;
+  private readonly hWave: HTMLElement;
+  private readonly hCall: HTMLButtonElement;
+  private readonly hPreview: HTMLElement;
+  private readonly hSpeed: HTMLButtonElement[] = [];
+  private readonly hPause: HTMLButtonElement;
+  private readonly hMute: HTMLButtonElement;
+  private readonly bossBar: HTMLElement;
+  private readonly bossName: HTMLElement;
+  private readonly bossFill: HTMLElement;
+  private readonly bossShield: HTMLElement;
+  private readonly banner: HTMLElement;
+  private readonly toastEl: HTMLElement;
+  private readonly champBar: HTMLElement;
+  private readonly champLv: HTMLElement;
+  private readonly champXp: HTMLElement;
+  private readonly abilBtns: { btn: HTMLButtonElement; mask: HTMLElement; txt: HTMLElement; name: HTMLElement }[] = [];
+  private previewKey = '';
+  /** Buttons whose enabled state depends on gold, refreshed every frame without rebuilding. */
+  private gated: { el: HTMLButtonElement; ok: () => boolean }[] = [];
+
+  constructor(
+    private readonly app: App,
+    el: HTMLElement,
+    readonly map: MapDef,
+    readonly diff: Difficulty,
+    readonly endless: boolean,
+  ) {
+    this.el = el;
+    this.world = new World({
+      map,
+      difficulty: diff,
+      endless,
+      seed: (Date.now() ^ (map.id * 7919)) >>> 0,
+      mods: app.modifiers(),
+    });
+    this.world.floatingNumbers = app.save.settings.floatingText;
+    this.loop = new FixedLoop(() => this.world.tick());
+
+    // ---- HUD ----
+    this.hLives = h('span', { class: 'stat lives', title: 'Lives' });
+    this.hGold = h('span', { class: 'stat goldv', title: 'Gold' });
+    this.hWave = h('span', { class: 'stat', title: 'Wave' });
+    this.hCall = h('button', { class: 'callwave primary', title: 'Call the next wave early for bonus gold (N)', onclick: () => this.callWave() }, 'Call Wave');
+    this.hPreview = h('div', { class: 'preview', title: 'Next wave' });
+    const speedBox = h('div', { class: 'speed row' });
+    for (const s of SPEEDS) {
+      const b = h('button', { class: 'small', title: `Speed ${s}x (${s})`, onclick: () => this.setSpeed(s) }, `${s}x`);
+      this.hSpeed.push(b);
+      speedBox.append(b);
+    }
+    this.hPause = h('button', { class: 'small', title: 'Pause (Space)', onclick: () => this.togglePause() }, '❚❚');
+    this.hMute = h('button', { class: 'small', title: 'Mute', onclick: () => this.toggleMute() }, '♪');
+    const hud = h('div', { class: 'hud' },
+      h('span', { class: 'stat', title: map.name }, `${map.id + 1}. ${map.name}${endless ? ' ∞' : ''}`),
+      this.hLives, this.hGold, this.hWave, this.hPreview,
+      h('div', { class: 'spacer' }),
+      this.hCall, speedBox, this.hPause, this.hMute,
+      h('button', { class: 'small', title: 'Menu (Esc)', onclick: () => this.openPauseMenu() }, '☰'),
+    );
+
+    // ---- stage + overlays ----
+    const canvas = h('canvas', { width: 704, height: 416 });
+    this.renderer = new Renderer(canvas);
+    this.renderer.setWorld(this.world);
+    this.bossName = h('div', { class: 'nm' });
+    this.bossFill = h('div', { class: 'fill' });
+    this.bossShield = h('div', { class: 'shield' });
+    this.bossBar = h('div', { class: 'bossbar' }, this.bossName, h('div', { class: 'bar' }, this.bossFill, this.bossShield));
+    this.banner = h('div', { class: 'banner' });
+    this.toastEl = h('div', { class: 'toast' });
+    this.champLv = h('div', { class: 'lv' });
+    this.champXp = h('div');
+    this.champBar = h('div', { class: 'champbar' },
+      h('div', null, h('img', { class: 'px', src: sprites.crown().toDataURL(), alt: '', style: 'width:24px;height:24px' }), this.champLv, h('div', { class: 'xp' }, this.champXp)),
+    );
+    for (const slot of [0, 1] as const) {
+      const mask = h('div', { class: 'cdmask' });
+      const txt = h('div', { class: 'cdtxt' });
+      const name = h('span');
+      const btn = h('button', { class: 'abil', onclick: () => this.ability(slot) }, h('span', { class: 'key' }, slot === 0 ? 'Q' : 'W'), name, mask, txt);
+      this.abilBtns.push({ btn, mask, txt, name });
+      this.champBar.append(btn);
+    }
+    this.stage = h('div', { class: 'stage' }, canvas, h('div', { class: 'overlay-top' }, this.bossBar, this.banner), this.champBar, this.toastEl);
+    this.side = h('div', { class: 'side' });
+    el.append(hud, h('div', { class: 'game-main' }, this.stage, this.side));
+
+    // ---- input ----
+    const on = <K extends keyof HTMLElementEventMap>(target: HTMLElement | Window, type: K, fn: (e: HTMLElementEventMap[K]) => void, opts?: AddEventListenerOptions): void => {
+      const f = fn as EventListener;
+      target.addEventListener(type, f, opts);
+      this.unbind.push(() => target.removeEventListener(type, f, opts));
+    };
+    on(canvas, 'pointermove', (e) => this.onPointerMove(e));
+    on(canvas, 'pointerdown', (e) => this.onPointerDown(e));
+    on(canvas, 'pointerleave', () => {
+      this.hoverTile = null;
+      this.hoverTower = null;
+    });
+    on(canvas, 'contextmenu', (e) => {
+      e.preventDefault();
+      this.deselect();
+    });
+    on(window, 'keydown', (e) => this.onKey(e));
+    const onVis = (): void => {
+      if (document.hidden && !this.paused && !this.ended) this.openPauseMenu();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    this.unbind.push(() => document.removeEventListener('visibilitychange', onVis));
+    this.ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => this.fit()) : null;
+    this.ro?.observe(this.stage);
+    on(window, 'resize', () => this.fit());
+    this.fit();
+    this.setSpeed(1);
+    this.updateHud(true);
+    this.showBanner(endless ? 'Endless Skirmish' : map.name, `${DIFFICULTY[diff].name} · First wave in ${Math.ceil(this.world.waves.countdown)}s`);
+  }
+
+  // ---------- lifecycle ----------
+
+  dispose(): void {
+    for (const u of this.unbind) u();
+    this.unbind.length = 0;
+    this.ro?.disconnect();
+    clear(this.el);
+  }
+
+  onReturnFromMenu(): void {
+    this.world.floatingNumbers = this.app.save.settings.floatingText;
+    this.fit();
+  }
+
+  private fit(): void {
+    const r = this.stage.getBoundingClientRect();
+    if (r.width < 10 || r.height < 10) return;
+    this.renderer.resize(r.width, r.height);
+  }
+
+  frame(dt: number): void {
+    if (!this.paused && !this.ended) this.alpha = this.loop.advance(dt);
+    const evs = this.world.drainEvents();
+    for (const ev of evs) this.onEvent(ev);
+    if (!this.ended && this.world.state !== 'playing') this.finish();
+    if (this.selected && this.selected.sold) this.deselect();
+    const fxDt = this.paused ? 0 : Math.min(0.05, dt) * this.speed;
+    this.renderer.draw(this.world, this.alpha, {
+      ghost: this.ghost(),
+      selected: this.selected,
+      hoverTower: this.placing ? null : this.hoverTower,
+      showWisps: this.world.waves.counting || this.placing !== null,
+    }, fxDt);
+    this.updateHud(false);
+    if (this.toastT > 0) {
+      this.toastT -= dt;
+      if (this.toastT <= 0) this.toastEl.classList.remove('show');
+    }
+    if (this.bannerT > 0) {
+      this.bannerT -= dt;
+      if (this.bannerT <= 0) this.banner.classList.remove('show');
+    }
+  }
+
+  private onEvent(ev: GameEvent): void {
+    const s = this.app.save.settings;
+    this.renderer.effects.handle(ev, { floatingText: s.floatingText, screenShake: s.screenShake });
+    audio.onEvent(ev);
+    switch (ev.t) {
+      case 'waveStart': {
+        const sub = [ev.boss ? `⚠ ${ENEMIES[ev.boss].name} approaches!` : '', ...ev.mutators.map((m) => MUTATORS[m].name)].filter(Boolean).join(' · ');
+        this.showBanner(`Wave ${ev.wave}`, sub);
+        this.sideDirty = true;
+        break;
+      }
+      case 'waveClear':
+        if (ev.interest > 0 || ev.heal > 0) this.toast(`Wave ${ev.wave} cleared: +${ev.bonus}g${ev.interest ? `, +${ev.interest}g interest` : ''}${ev.heal ? `, +${ev.heal} lives` : ''}`, false);
+        this.sideDirty = true;
+        break;
+      case 'error':
+        this.toast(ev.message, true);
+        break;
+      case 'leak':
+        this.toast(`${ENEMIES[ev.kind].name} reached the Keep! -${ev.lives} ${ev.lives === 1 ? 'life' : 'lives'}`, true);
+        break;
+      case 'bossAbility':
+        this.showBanner(ev.name, ENEMIES[ev.kind].name);
+        break;
+      case 'levelUp':
+      case 'crown':
+      case 'build':
+      case 'upgrade':
+      case 'sell':
+        this.sideDirty = true;
+        break;
+      default:
+        break;
+    }
+  }
+
+  // ---------- commands ----------
+
+  private callWave(): void {
+    const bonus = this.world.callNextWave();
+    if (bonus < 0) return;
+    if (bonus > 0) this.renderer.effects.float(this.world.keepX, this.world.keepY - 30, `+${bonus}g early`, '#ffd23a', 9, 1.2);
+    audio.play('horn');
+  }
+
+  private setSpeed(s: number): void {
+    this.speed = s;
+    this.loop.speed = s;
+    this.hSpeed.forEach((b, i) => b.classList.toggle('active', SPEEDS[i] === s));
+  }
+
+  private togglePause(): void {
+    if (this.ended) return;
+    this.paused = !this.paused;
+    this.loop.reset();
+    setText(this.hPause, this.paused ? '▶' : '❚❚');
+    this.hPause.classList.toggle('active', this.paused);
+    if (this.paused) this.showBanner('Paused', 'Press Space to resume');
+    else {
+      this.banner.classList.remove('show');
+      this.bannerT = 0;
+    }
+  }
+
+  private toggleMute(): void {
+    const s = this.app.save.settings;
+    s.muted = !s.muted;
+    this.app.applyAudioSettings();
+    this.app.persist();
+  }
+
+  private ability(slot: 0 | 1): void {
+    if (this.paused || this.ended) return;
+    if (!this.world.useAbility(slot)) {
+      const c = this.world.champion?.champion;
+      if (c) this.toast('Ability recharging', true);
+    }
+  }
+
+  private selectPlacing(kind: TowerKind): void {
+    if (!this.world.mods.unlocked.has(kind)) {
+      this.toast('Locked: unlock it in the Astral Skill Tree', true);
+      audio.play('error');
+      return;
+    }
+    this.placing = this.placing === kind ? null : kind;
+    this.selected = null;
+    this.sideDirty = true;
+    audio.play('click');
+  }
+
+  private deselect(): void {
+    this.placing = null;
+    this.selected = null;
+    this.sideDirty = true;
+  }
+
+  private tileAt(clientX: number, clientY: number): { tx: number; ty: number } | null {
+    const p = this.renderer.toWorld(clientX, clientY);
+    const tx = Math.floor(p.x / TILE);
+    const ty = Math.floor(p.y / TILE);
+    if (tx < 0 || ty < 0 || tx >= COLS || ty >= ROWS) return null;
+    return { tx, ty };
+  }
+
+  private onPointerMove(e: PointerEvent): void {
+    if (e.pointerType === 'touch') return;
+    this.hoverTile = this.tileAt(e.clientX, e.clientY);
+    this.hoverTower = this.hoverTile ? this.world.towerAt(this.hoverTile.tx, this.hoverTile.ty) : null;
+  }
+
+  private onPointerDown(e: PointerEvent): void {
+    if (this.ended) return;
+    if (e.button === 2) return;
+    const tile = this.tileAt(e.clientX, e.clientY);
+    if (!tile) return;
+    const touch = e.pointerType === 'touch';
+    if (touch) this.hoverTile = tile;
+    const existing = this.world.towerAt(tile.tx, tile.ty);
+    if (this.placing && !existing) {
+      // Touch: first tap previews the ghost, second tap on the same tile confirms.
+      if (touch) {
+        const now = performance.now();
+        const same = this.lastTap.tx === tile.tx && this.lastTap.ty === tile.ty && now - this.lastTap.t < 1500;
+        this.lastTap = { t: now, tx: tile.tx, ty: tile.ty };
+        if (!same) return;
+        this.lastTap.t = 0;
+      }
+      const kind = this.placing;
+      const t = this.world.build(kind, tile.tx, tile.ty);
+      if (t) {
+        if (!e.shiftKey) this.placing = null;
+        this.selected = e.shiftKey ? null : t;
+        this.sideDirty = true;
+      } else {
+        audio.play('error');
+      }
+      return;
+    }
+    if (existing) {
+      this.placing = null;
+      this.selected = existing;
+      audio.play('click');
+    } else {
+      this.selected = null;
+    }
+    this.sideDirty = true;
+  }
+
+  private onKey(e: KeyboardEvent): void {
+    if (this.app.current !== 'game' || this.ended) return;
+    if (document.querySelector('.modal-back')) return;
+    const k = e.key;
+    let handled = true;
+    if (k === ' ') this.togglePause();
+    else if (k === '1' || k === '2' || k === '3') this.setSpeed(Number(k));
+    else if (k === 'q' || k === 'Q') this.ability(0);
+    else if (k === 'w' || k === 'W') this.ability(1);
+    else if (k === 'n' || k === 'N') this.callWave();
+    else if (k === 'u' || k === 'U') this.upgradeSelected(null);
+    else if (k === 'Backspace' || k === 'Delete') this.sellSelected();
+    else if (k === 'Escape') {
+      if (this.placing || this.selected) this.deselect();
+      else this.openPauseMenu();
+    } else handled = false;
+    if (handled) e.preventDefault();
+  }
+
+  private upgradeSelected(path: PathId | null): void {
+    const t = this.selected;
+    if (!t || t.sold) return;
+    let p = path;
+    if (p === null && t.def.family === 'dual') {
+      const a = nextUpgrade(t, 'A');
+      const b = nextUpgrade(t, 'B');
+      // U picks the path that is already ahead (or A), skipping locked paths.
+      const prefer: PathId = t.pathB > t.pathA ? 'B' : 'A';
+      const other: PathId = prefer === 'A' ? 'B' : 'A';
+      const ok = (o: typeof a): boolean => !!o && o.allowed;
+      p = ok(prefer === 'A' ? a : b) ? prefer : ok(other === 'A' ? a : b) ? other : null;
+      if (!p) return;
+    }
+    if (this.world.upgrade(t, p)) this.sideDirty = true;
+    else audio.play('error');
+  }
+
+  private sellSelected(): void {
+    const t = this.selected;
+    if (!t || t.sold) return;
+    this.world.sell(t);
+    this.selected = null;
+    this.sideDirty = true;
+  }
+
+  private ghost(): Ghost | null {
+    if (!this.placing || !this.hoverTile) return null;
+    const { tx, ty } = this.hoverTile;
+    if (this.world.towerAt(tx, ty)) return null;
+    const chk = this.world.canPlace(this.placing, tx, ty);
+    return { kind: this.placing, tx, ty, ok: chk.ok, reason: chk.reason };
+  }
+
+  // ---------- HUD ----------
+
+  private toast(msg: string, bad: boolean): void {
+    setText(this.toastEl, msg);
+    this.toastEl.style.borderColor = bad ? '' : 'var(--gold2)';
+    this.toastEl.classList.add('show');
+    this.toastT = 2.2;
+  }
+
+  private showBanner(title: string, sub: string): void {
+    clear(this.banner);
+    this.banner.append(title, sub ? h('small', null, sub) : '');
+    this.banner.classList.add('show');
+    this.bannerT = this.paused ? Infinity : 2.6;
+  }
+
+  private updateHud(force: boolean): void {
+    const w = this.world;
+    setText(this.hLives, `♥ ${w.lives}`);
+    setText(this.hGold, `● ${Math.floor(w.gold)}`);
+    const total = w.waves.total;
+    setText(this.hWave, `Wave ${w.waves.current}${Number.isFinite(total) ? `/${total}` : ''}`);
+    const canCall = w.waves.canCallEarly() && w.state === 'playing';
+    this.hCall.disabled = !canCall;
+    setText(this.hCall, canCall ? `Call Wave ${w.waves.next} (+${earlyCallBonus(w.waves.countdown)}g) ${Math.ceil(w.waves.countdown)}s` : 'Wave in progress');
+    setText(this.hMute, this.app.save.settings.muted ? '✕♪' : '♪');
+
+    // next-wave preview
+    const nextN = w.waves.allLaunched ? 0 : w.waves.next;
+    const pk = `${nextN}`;
+    if (force || pk !== this.previewKey) {
+      this.previewKey = pk;
+      clear(this.hPreview);
+      if (nextN > 0) {
+        const plan = w.waves.plan(nextN);
+        this.hPreview.append(h('span', { class: 'muted' }, 'Next:'));
+        for (const c of previewCounts(plan)) {
+          const boss = ENEMIES[c.kind].boss;
+          this.hPreview.append(h('span', { class: `pv${c.elite ? ' elite' : ''}${boss ? ' boss' : ''}`, title: `${ENEMIES[c.kind].name}${c.elite ? ' (elite)' : ''}` }, img(sprites.enemyIcon(c.kind)), `${c.count}`));
+        }
+        for (const m of plan.mutators) this.hPreview.append(h('span', { class: 'pv elite', title: MUTATORS[m].desc }, MUTATORS[m].name));
+      }
+    }
+
+    // boss bar
+    const boss = w.activeBoss;
+    this.bossBar.classList.toggle('show', !!boss);
+    if (boss) {
+      setText(this.bossName, boss.def.name);
+      this.bossFill.style.transform = `scaleX(${Math.max(0, boss.hp / boss.maxHp)})`;
+      this.bossShield.style.width = `${Math.min(100, (boss.shield / boss.maxHp) * 100)}%`;
+    }
+
+    // champion bar
+    const ct = w.champion;
+    const c = ct?.champion;
+    this.champBar.classList.toggle('show', !!c);
+    if (ct && c) {
+      setText(this.champLv, `Lv ${c.level}`);
+      this.champXp.style.width = c.level >= MAX_CHAMPION_LEVEL ? '100%' : `${Math.min(100, (c.xp / xpForLevel(c.level)) * 100)}%`;
+      ct.def.abilities.forEach((a, i) => {
+        const ab = this.abilBtns[i];
+        if (!ab) return;
+        const cd = i === 0 ? c.cdQ : c.cdW;
+        const max = abilityCooldown(w, a);
+        setText(ab.name, a.name);
+        ab.btn.title = `${a.name}: ${a.desc}`;
+        ab.mask.style.setProperty('--p', String(cd > 0 ? Math.min(1, cd / max) : 0));
+        setText(ab.txt, cd > 0 ? String(Math.ceil(cd)) : '');
+      });
+    }
+
+    // side panel: rebuild only when the inputs change
+    const t = this.selected;
+    const key = [
+      this.placing, t?.id, t?.tier, t?.pathA, t?.pathB, t?.mode, t?.champion?.level, w.championUsed,
+      this.sideDirty ? Math.random() : 0,
+    ].join('|');
+    if (force || key !== this.sideKey) {
+      this.sideKey = key;
+      this.sideDirty = false;
+      this.renderSide();
+    }
+    for (const g of this.gated) {
+      const dis = !g.ok();
+      if (g.el.disabled !== dis) g.el.disabled = dis;
+    }
+  }
+
+  private renderSide(): void {
+    const side = this.side;
+    clear(side);
+    this.gated = [];
+    const w = this.world;
+    const t = this.selected;
+    if (t && !t.sold) {
+      this.renderInspector(t);
+      return;
+    }
+    side.append(h('h3', null, 'Build'));
+    for (const k of TOWER_KINDS) {
+      const def = TOWERS[k];
+      const unlocked = w.mods.unlocked.has(k);
+      const cost = buildCost(def);
+      const btn = h('button', {
+        class: `build-btn${this.placing === k ? ' sel' : ''}${unlocked ? '' : ' locked'}`,
+        title: unlocked ? `${def.name}: ${def.desc}` : 'Unlock in the Astral Skill Tree',
+        onclick: () => this.selectPlacing(k),
+      }, img(sprites.towerIcon(k, 1)), h('span', { class: 'nm' }, def.name), h('span', { class: 'cost' }, unlocked ? `${cost}g · ${def.role}` : '🔒 Skill Tree'));
+      if (unlocked) this.gated.push({ el: btn, ok: () => w.gold >= cost || this.placing === k });
+      side.append(btn);
+    }
+    side.append(h('div', { class: 'muted', style: 'font-size:11px;line-height:1.4' },
+      this.placing ? 'Click a tile to build. Shift+click to keep building. Right-click or Esc to cancel. On touch: tap twice to confirm.' : 'Select a tower to inspect, upgrade, sell or crown it.'));
+  }
+
+  private renderInspector(t: Tower): void {
+    const side = this.side;
+    const w = this.world;
+    const def = t.def;
+    const isDual = def.family === 'dual';
+    const tierName = def.family === 'linear' ? (def.tiers[t.tier - 1]?.name ?? def.name) : def.name;
+    side.append(
+      h('div', { class: 'insp-head' },
+        img(sprites.towerIcon(t.kind, t.tier, t.pathA, t.pathB)),
+        h('div', null,
+          h('div', { class: 'gold', style: 'font-weight:bold' }, `${t.champion ? '♛ ' : ''}${tierName}`),
+          h('div', { class: 'muted', style: 'font-size:11px' }, isDual ? `Path ${t.pathA}-${t.pathB}` : `Tier ${t.tier}`),
+          t.champion ? h('div', { class: 'gold', style: 'font-size:11px' }, `Ascendant Champion Lv ${t.champion.level}`) : null,
+        ),
+      ),
+      h('div', { class: 'insp-stats' },
+        h('span', { class: 'k' }, 'DPS'), h('span', null, towerDps(w, t).toFixed(1)),
+        h('span', { class: 'k' }, 'Damage'), h('span', null, `${Math.round(t.stats.damage)} ${t.stats.dmgType}`),
+        h('span', { class: 'k' }, 'Range'), h('span', null, `${(towerRange(w, t) / TILE).toFixed(1)} tiles${t.highGround ? ' ▲' : ''}`),
+        h('span', { class: 'k' }, 'Rate'), h('span', null, `${towerRate(w, t).toFixed(2)}/s`),
+        h('span', { class: 'k' }, 'Air'), h('span', null, t.stats.hitsAir ? 'Yes' : 'No'),
+        h('span', { class: 'k' }, 'Kills'), h('span', null, String(t.kills)),
+      ),
+    );
+    if (t.stats.summonCount === 0 && t.stats.hasteAura === 0) {
+      const modes = h('div', { class: 'tmodes' });
+      for (const m of TARGET_MODES) {
+        modes.append(h('button', { class: t.mode === m ? 'active' : '', onclick: () => { w.setTargetMode(t, m); this.sideDirty = true; audio.play('click'); } }, MODE_NAMES[m]));
+      }
+      side.append(h('div', { class: 'muted', style: 'font-size:11px' }, 'Targeting'), modes);
+    }
+
+    // upgrades
+    const paths: (PathId | null)[] = isDual ? ['A', 'B'] : [null];
+    for (const p of paths) {
+      const opt = nextUpgrade(t, p);
+      const pathDef = def.family === 'dual' ? (p === 'A' ? def.pathA : def.pathB) : null;
+      const level = p === 'A' ? t.pathA : p === 'B' ? t.pathB : t.tier;
+      const maxLevel = def.family === 'dual' ? 4 : 5;
+      const pips = h('div', { class: 'pips' });
+      for (let i = 0; i < maxLevel; i++) {
+        const locked = def.family === 'dual' && i >= 2 && (p === 'A' ? t.pathB : t.pathA) >= 3;
+        pips.append(h('span', { class: `pip${i < level ? ' on' : locked ? ' lock' : ''}` }));
+      }
+      if (pathDef) side.append(h('div', { class: 'row', style: 'justify-content:space-between' }, h('span', { style: 'font-size:12px' }, `${p}: ${pathDef.name}`), pips));
+      else side.append(h('div', { class: 'row', style: 'justify-content:space-between' }, h('span', { style: 'font-size:12px' }, 'Upgrades'), pips));
+      if (!opt) {
+        side.append(h('div', { class: 'muted', style: 'font-size:11px' }, 'Fully upgraded'));
+        continue;
+      }
+      const cost = opt.info.cost;
+      const ub = h('button', {
+        class: 'upg',
+        disabled: !opt.allowed,
+        title: opt.allowed ? '' : opt.reason,
+        onclick: () => this.upgradeSelected(p),
+      },
+      h('span', { class: 'nm' }, `${opt.info.name}${p === null ? ' (U)' : ''}`),
+      h('span', null, opt.info.desc),
+      h('span', { class: opt.allowed ? 'cost' : 'bad' }, opt.allowed ? `${cost}g` : opt.reason));
+      if (opt.allowed) this.gated.push({ el: ub, ok: () => w.gold >= cost });
+      side.append(ub);
+    }
+
+    // crown
+    if (!t.champion) {
+      if (!w.championUsed) {
+        const tierOk = t.displayTier >= 3;
+        const cb = h('button', {
+          class: 'crownbtn',
+          title: 'Crown this tower as your Ascendant Champion (once per battle, Tier 3+)',
+          onclick: () => {
+            if (w.crown(t)) this.sideDirty = true;
+            else this.toast(w.canCrown(t).reason, true);
+          },
+        }, `♛ Crown Champion (${CHAMPION_COST}g)`, tierOk ? null : h('div', { style: 'font-size:10px;font-weight:normal' }, 'Requires a Tier 3+ tower'));
+        this.gated.push({ el: cb, ok: () => w.canCrown(t).ok });
+        side.append(cb);
+      }
+    } else {
+      for (const a of def.abilities) side.append(h('div', { style: 'font-size:11px' }, h('b', { class: 'gold' }, a.name), `: ${a.desc}`));
+    }
+
+    side.append(
+      h('button', { class: 'danger', title: 'Sell (Backspace/Delete)', onclick: () => this.sellSelected() }, `Sell for ${w.sellValue(t)}g`),
+      h('button', { class: 'small', onclick: () => this.deselect() }, 'Close (Esc)'),
+    );
+  }
+
+  // ---------- menus ----------
+
+  private openPauseMenu(): void {
+    if (this.ended) return;
+    if (!this.paused) this.togglePause();
+    this.app.modal((close) => {
+      const resume = (): void => {
+        close();
+        if (this.paused) this.togglePause();
+      };
+      return h('div', { class: 'pause-menu' },
+        h('h2', null, 'Paused'),
+        h('div', { class: 'muted' }, `${this.map.name} · ${DIFFICULTY[this.diff].name}${this.endless ? ' · Endless' : ''} · Wave ${this.world.waves.current}`),
+        h('button', { class: 'primary', onclick: resume }, '▶ Resume'),
+        h('button', { onclick: () => { close(); this.app.show('settings', { returnTo: 'game' }); } }, '⚙ Settings'),
+        h('button', { onclick: () => { close(); this.app.show('codex', { returnTo: 'game' }); } }, '📖 Codex'),
+        h('button', { onclick: () => { close(); this.app.startMatch(this.map.id, this.diff, this.endless); } }, '↺ Restart'),
+        h('button', { class: 'danger', onclick: () => { close(); this.quit(); } }, '✕ Quit to Map'),
+      );
+    }, false);
+  }
+
+  private quit(): void {
+    if (this.endless && !this.ended) this.recordEndless();
+    this.app.quitToMap();
+  }
+
+  private recordEndless(): number {
+    return this.app.recordEndless(this.map.id, this.world.highestCleared);
+  }
+
+  private finish(): void {
+    this.ended = true;
+    this.selected = null;
+    this.placing = null;
+    const w = this.world;
+    const won = w.state === 'victory';
+    let shards = 0;
+    let starCount = 0;
+    if (this.endless) shards = this.recordEndless();
+    else if (won) {
+      starCount = starsFor(w.lives, w.maxLives);
+      shards = this.app.recordVictory(this.map.id, this.diff, starCount);
+    }
+    const isFinale = won && !this.endless && this.map.id === MAPS.length - 1;
+    window.setTimeout(() => this.showResults(won, starCount, shards, isFinale), 900);
+  }
+
+  private showResults(won: boolean, starCount: number, shards: number, finale: boolean): void {
+    if (this.app.session !== this) return;
+    const w = this.world;
+    const nextMap = MAPS[this.map.id + 1];
+    this.app.modal((close) => {
+      const box = h('div', { class: 'col' },
+        h('h2', { class: won ? 'gold' : 'bad', style: 'text-align:center' }, this.endless ? 'The Keep Has Fallen' : won ? 'Victory!' : 'Defeat'),
+        won && !this.endless ? h('div', { class: 'result-stars' }, stars(starCount)) : null,
+        h('div', { class: 'insp-stats', style: 'margin:auto' },
+          h('span', { class: 'k' }, 'Waves cleared'), h('span', null, String(w.highestCleared)),
+          h('span', { class: 'k' }, 'Enemies slain'), h('span', null, String(w.totalKills)),
+          h('span', { class: 'k' }, 'Lives left'), h('span', null, `${w.lives}/${w.maxLives}`),
+          h('span', { class: 'k' }, 'Shards gained'), h('span', { class: 'gold' }, `✦ ${shards}`),
+        ),
+        this.endless ? h('div', { class: 'muted', style: 'text-align:center' }, `Personal best: wave ${this.app.save.maps[this.map.id]?.endlessBest ?? 0}`) : null,
+        !won && !this.endless ? h('p', { class: 'muted' }, 'Tip: check the Codex for enemy counters, and spend Astral Shards in the Skill Tree.') : null,
+      );
+      const row = h('div', { class: 'row' });
+      row.append(h('button', { onclick: () => { close(); this.app.startMatch(this.map.id, this.diff, this.endless); } }, '↺ Retry'));
+      if (won && !this.endless) row.append(h('button', { onclick: () => { close(); this.app.startMatch(this.map.id, this.diff, true); } }, '∞ Continue in Endless'));
+      row.append(h('div', { class: 'spacer' }));
+      if (won && nextMap && !this.endless) {
+        row.append(h('button', { class: 'primary', onclick: () => { close(); this.app.selectedMap = nextMap.id; this.app.quitToMap(); } }, 'Next Map ▶'));
+      } else {
+        row.append(h('button', { class: 'primary', onclick: () => { close(); this.app.quitToMap(); } }, 'World Map'));
+      }
+      box.append(row);
+      return box;
+    }, false);
+    if (finale) {
+      this.app.modal((close) => h('div', null,
+        h('h2', { class: 'gold' }, 'Epilogue: Dawn over Eldoria'),
+        h('p', { style: 'line-height:1.6' }, EPILOGUE),
+        h('button', { class: 'primary', onclick: close }, 'The End'),
+      ), false);
+    }
+  }
+}

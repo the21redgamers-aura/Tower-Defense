@@ -1,0 +1,15 @@
+export const COLS = 22;
+export const ROWS = 13;
+export const TILE = 32;
+export const WORLD_W = COLS * TILE;
+export const WORLD_H = ROWS * TILE;
+export const FIXED_DT = 1 / 60;
+export const MAX_FRAME_DT = 0.05;
+export const MAX_STEPS_PER_FRAME = 12;
+export const CHAMPION_COST = 350;
+export const BASE_REFUND = 0.75;
+export const INTEREST_RATE = 0.05;
+export const INTEREST_CAP = 40;
+export const MAX_LIVES_HEAL_PER_WAVE = 2;
+export const SIPHON_CAP_PER_WAVE = 60;
+export const HIGH_GROUND_RANGE = 1.15;

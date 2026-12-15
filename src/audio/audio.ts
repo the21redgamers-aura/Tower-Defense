@@ -1,0 +1,334 @@
+import type { GameEvent } from '../engine/events';
+import type { Biome, TowerKind } from '../types';
+
+export type SfxName =
+  | 'bow' | 'thorn' | 'boom' | 'frost' | 'zap' | 'beam' | 'holy' | 'flask' | 'coin' | 'levelup' | 'horn'
+  | 'victory' | 'defeat' | 'build' | 'sell' | 'upgrade' | 'leak' | 'click' | 'error' | 'roar' | 'freeze'
+  | 'ability' | 'crown' | 'death' | 'bossDeath';
+
+interface Limit {
+  gap: number;
+  max: number;
+}
+
+const LIMITS: Partial<Record<SfxName, Limit>> = {
+  bow: { gap: 0.045, max: 5 }, thorn: { gap: 0.05, max: 4 }, boom: { gap: 0.07, max: 4 }, frost: { gap: 0.09, max: 3 },
+  zap: { gap: 0.06, max: 4 }, beam: { gap: 0.06, max: 4 }, holy: { gap: 0.12, max: 3 }, flask: { gap: 0.07, max: 3 },
+  coin: { gap: 0.06, max: 4 }, death: { gap: 0.035, max: 6 }, freeze: { gap: 0.1, max: 3 }, leak: { gap: 0.1, max: 3 },
+};
+
+const FIRE_SOUND: Record<TowerKind, SfxName> = {
+  watchtower: 'bow', mortar: 'boom', frostweaver: 'frost', arcane: 'beam', thornward: 'thorn', stormcaller: 'zap', alchemist: 'flask', paladin: 'holy',
+};
+
+const CHORDS: Record<Biome, number[][]> = {
+  meadow: [[261.6, 329.6, 392], [349.2, 440, 523.3], [220, 261.6, 329.6], [196, 246.9, 392]],
+  forest: [[293.7, 349.2, 440], [233.1, 293.7, 349.2], [174.6, 220, 261.6], [261.6, 329.6, 392]],
+  volcanic: [[164.8, 196, 246.9], [130.8, 164.8, 196], [146.8, 185, 220], [123.5, 146.8, 185]],
+  abbey: [[220, 277.2, 329.6], [196, 246.9, 293.7], [174.6, 220, 261.6], [164.8, 207.7, 246.9]],
+  mire: [[220, 261.6, 329.6], [164.8, 196, 246.9], [174.6, 207.7, 261.6], [164.8, 196, 246.9]],
+  citadel: [[146.8, 174.6, 220], [196, 233.1, 293.7], [138.6, 164.8, 207.7], [146.8, 174.6, 220]],
+};
+
+export interface AudioSettings {
+  master: number;
+  sfx: number;
+  music: number;
+  muted: boolean;
+}
+
+/** Procedural Web Audio synthesizer. Every sound is generated at runtime; no files are loaded. */
+export class AudioEngine {
+  private ctx: AudioContext | null = null;
+  private master: GainNode | null = null;
+  private sfxBus: GainNode | null = null;
+  private musicBus: GainNode | null = null;
+  private noiseBuf: AudioBuffer | null = null;
+  private readonly lastPlay = new Map<SfxName, number>();
+  private readonly voices = new Map<SfxName, number[]>();
+  private settings: AudioSettings = { master: 0.8, sfx: 0.8, music: 0.5, muted: false };
+  private biome: Biome | null = null;
+  private nextChord = 0;
+  private chordIdx = 0;
+
+  /** Must be called from a user gesture (browsers block autoplay). Safe to call repeatedly. */
+  ensure(): void {
+    try {
+      if (!this.ctx) {
+        const Ctor = globalThis.AudioContext;
+        if (!Ctor) return;
+        const ctx = new Ctor();
+        this.ctx = ctx;
+        const comp = ctx.createDynamicsCompressor();
+        comp.threshold.value = -14;
+        comp.ratio.value = 4;
+        comp.connect(ctx.destination);
+        this.master = ctx.createGain();
+        this.master.connect(comp);
+        this.sfxBus = ctx.createGain();
+        this.sfxBus.connect(this.master);
+        this.musicBus = ctx.createGain();
+        this.musicBus.connect(this.master);
+        const len = ctx.sampleRate;
+        this.noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+        const data = this.noiseBuf.getChannelData(0);
+        let seed = 7;
+        for (let i = 0; i < len; i++) {
+          seed = (seed * 16807) % 2147483647;
+          data[i] = (seed / 2147483647) * 2 - 1;
+        }
+        this.applyVolumes();
+      }
+      if (this.ctx.state === 'suspended') void this.ctx.resume();
+    } catch {
+      this.ctx = null;
+    }
+  }
+
+  configure(s: AudioSettings): void {
+    this.settings = { ...s };
+    this.applyVolumes();
+  }
+
+  private applyVolumes(): void {
+    if (!this.ctx || !this.master || !this.sfxBus || !this.musicBus) return;
+    const t = this.ctx.currentTime;
+    this.master.gain.setTargetAtTime(this.settings.muted ? 0 : this.settings.master, t, 0.02);
+    this.sfxBus.gain.setTargetAtTime(this.settings.sfx, t, 0.02);
+    this.musicBus.gain.setTargetAtTime(this.settings.music * 0.35, t, 0.05);
+  }
+
+  // ---------- synthesis primitives ----------
+
+  private tone(type: OscillatorType, f0: number, f1: number, dur: number, vol: number, delay = 0, attack = 0.005): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.sfxBus) return;
+    const t = ctx.currentTime + delay;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(Math.max(20, f0), t);
+    if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g);
+    g.connect(this.sfxBus);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+  }
+
+  private noise(dur: number, vol: number, filter: BiquadFilterType, f0: number, f1 = f0, q = 1, delay = 0): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.sfxBus || !this.noiseBuf) return;
+    const t = ctx.currentTime + delay;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const bq = ctx.createBiquadFilter();
+    bq.type = filter;
+    bq.frequency.setValueAtTime(f0, t);
+    if (f1 !== f0) bq.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    bq.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(bq);
+    bq.connect(g);
+    g.connect(this.sfxBus);
+    src.start(t, Math.random() * 0.5);
+    src.stop(t + dur + 0.05);
+  }
+
+  private allow(name: SfxName, dur: number): boolean {
+    const ctx = this.ctx;
+    if (!ctx) return false;
+    const now = ctx.currentTime;
+    const lim = LIMITS[name];
+    if (lim) {
+      const last = this.lastPlay.get(name) ?? -1;
+      if (now - last < lim.gap) return false;
+      const v = (this.voices.get(name) ?? []).filter((end) => end > now);
+      if (v.length >= lim.max) return false;
+      v.push(now + dur);
+      this.voices.set(name, v);
+    }
+    this.lastPlay.set(name, now);
+    return true;
+  }
+
+  play(name: SfxName): void {
+    if (!this.ctx || this.settings.muted) return;
+    if (!this.allow(name, 0.3)) return;
+    switch (name) {
+      case 'bow':
+        this.noise(0.06, 0.18, 'bandpass', 3200, 1800, 2);
+        this.tone('triangle', 900, 260, 0.09, 0.1);
+        break;
+      case 'thorn':
+        this.tone('square', 620, 220, 0.05, 0.05);
+        this.noise(0.04, 0.08, 'highpass', 3000);
+        break;
+      case 'boom':
+        this.tone('sine', 130, 38, 0.45, 0.45);
+        this.noise(0.4, 0.3, 'lowpass', 900, 120);
+        break;
+      case 'frost':
+        this.noise(0.25, 0.1, 'highpass', 5000);
+        this.tone('sine', 1800, 2600, 0.16, 0.05);
+        this.tone('sine', 2600, 3200, 0.12, 0.03, 0.04);
+        break;
+      case 'zap':
+        this.tone('sawtooth', 1400, 180, 0.14, 0.08);
+        this.noise(0.09, 0.1, 'highpass', 2500);
+        break;
+      case 'beam':
+        this.tone('square', 420, 880, 0.1, 0.05);
+        this.tone('sine', 880, 1320, 0.12, 0.04);
+        break;
+      case 'holy':
+        for (const [f, v] of [[880, 0.07], [1320, 0.05], [2200, 0.03]] as const) this.tone('sine', f, f, 0.7, v);
+        break;
+      case 'flask':
+        this.tone('sine', 2400, 2200, 0.05, 0.06);
+        this.noise(0.12, 0.12, 'bandpass', 1200, 400, 1.5, 0.03);
+        break;
+      case 'coin':
+        this.tone('square', 988, 988, 0.06, 0.05);
+        this.tone('square', 1319, 1319, 0.14, 0.05, 0.06);
+        break;
+      case 'levelup':
+        [523, 659, 784, 1047].forEach((f, i) => this.tone('square', f, f, 0.12, 0.06, i * 0.08));
+        break;
+      case 'horn':
+        this.tone('sawtooth', 196, 196, 1.1, 0.1, 0, 0.15);
+        this.tone('sawtooth', 294, 294, 0.9, 0.07, 0.25, 0.15);
+        this.noise(0.8, 0.04, 'lowpass', 400, 1200);
+        break;
+      case 'victory':
+        [523, 659, 784, 1047, 784, 1047].forEach((f, i) => this.tone('triangle', f, f, i === 5 ? 1.2 : 0.22, 0.12, i * 0.16));
+        this.tone('sine', 261.6, 261.6, 1.6, 0.08, 0.8, 0.1);
+        break;
+      case 'defeat':
+        [392, 349, 311, 262].forEach((f, i) => this.tone('sawtooth', f, f * 0.98, 0.45, 0.07, i * 0.35));
+        break;
+      case 'build':
+        this.noise(0.15, 0.2, 'lowpass', 500, 150);
+        this.tone('sine', 220, 120, 0.15, 0.15);
+        break;
+      case 'sell':
+        this.tone('square', 1319, 1319, 0.06, 0.05);
+        this.tone('square', 988, 988, 0.12, 0.05, 0.06);
+        break;
+      case 'upgrade':
+        this.tone('triangle', 523, 784, 0.18, 0.1);
+        this.tone('sine', 1568, 2093, 0.2, 0.04, 0.1);
+        break;
+      case 'leak':
+        this.tone('sawtooth', 220, 70, 0.35, 0.12);
+        break;
+      case 'click':
+        this.tone('square', 1200, 1200, 0.025, 0.035);
+        break;
+      case 'error':
+        this.tone('square', 180, 170, 0.09, 0.06);
+        this.tone('square', 150, 140, 0.12, 0.06, 0.1);
+        break;
+      case 'roar':
+        this.noise(1.0, 0.35, 'lowpass', 500, 120);
+        this.tone('sawtooth', 90, 45, 1.0, 0.15);
+        break;
+      case 'freeze':
+        this.tone('sine', 3200, 1600, 0.2, 0.05);
+        this.noise(0.15, 0.06, 'highpass', 6000);
+        break;
+      case 'ability':
+        this.tone('sine', 300, 1200, 0.4, 0.15);
+        this.tone('triangle', 600, 2400, 0.5, 0.06, 0.05);
+        this.noise(0.5, 0.1, 'bandpass', 800, 4000, 1);
+        break;
+      case 'crown':
+        [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone('triangle', f, f, 0.5, 0.08, i * 0.09));
+        for (const f of [1047, 1568, 2093]) this.tone('sine', f, f, 1.2, 0.04, 0.45);
+        break;
+      case 'death':
+        this.tone('square', 380, 110, 0.08, 0.03);
+        break;
+      case 'bossDeath':
+        this.tone('sine', 110, 30, 1.6, 0.4);
+        this.noise(1.5, 0.35, 'lowpass', 1200, 80);
+        [392, 523, 659, 784].forEach((f, i) => this.tone('triangle', f, f, 0.4, 0.08, 0.6 + i * 0.12));
+        break;
+    }
+  }
+
+  /** Maps simulation events to sounds. */
+  onEvent(ev: GameEvent): void {
+    switch (ev.t) {
+      case 'fire': this.play(FIRE_SOUND[ev.tower]); break;
+      case 'death': this.play(ev.boss ? 'bossDeath' : 'death'); break;
+      case 'leak': this.play('leak'); break;
+      case 'waveStart': this.play(ev.boss ? 'roar' : 'horn'); break;
+      case 'waveClear': this.play('coin'); break;
+      case 'bossSpawn': this.play('roar'); break;
+      case 'bossAbility': if (ev.name === 'Abyssal Roar') this.play('roar'); break;
+      case 'freeze': this.play('freeze'); break;
+      case 'build': this.play('build'); break;
+      case 'upgrade': this.play('upgrade'); break;
+      case 'sell': this.play('sell'); break;
+      case 'crown': this.play('crown'); break;
+      case 'levelUp': this.play('levelup'); break;
+      case 'ability': this.play('ability'); break;
+      case 'gold': this.play('coin'); break;
+      case 'victory': this.play('victory'); break;
+      case 'defeat': this.play('defeat'); break;
+      case 'error': this.play('error'); break;
+      default: break;
+    }
+  }
+
+  // ---------- ambient pads ----------
+
+  setAmbient(biome: Biome | null): void {
+    this.biome = biome;
+    this.chordIdx = 0;
+    this.nextChord = this.ctx ? this.ctx.currentTime + 0.3 : 0;
+  }
+
+  /** Call every frame; schedules the next pad chord slightly ahead of time. */
+  update(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.musicBus || !this.biome || this.settings.muted || this.settings.music <= 0) return;
+    if (ctx.currentTime < this.nextChord - 0.5) return;
+    const chords = CHORDS[this.biome];
+    const chord = chords[this.chordIdx % chords.length] as number[];
+    this.chordIdx++;
+    const t = Math.max(this.nextChord, ctx.currentTime + 0.05);
+    const dur = 8;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(700, t);
+    lp.frequency.linearRampToValueAtTime(1100, t + dur / 2);
+    lp.frequency.linearRampToValueAtTime(600, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.12, t + 2.2);
+    g.gain.setValueAtTime(0.12, t + dur - 2.2);
+    g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.6);
+    lp.connect(g);
+    g.connect(this.musicBus);
+    for (const f of [...chord, (chord[0] as number) / 2]) {
+      for (const det of [-4, 4]) {
+        const o = ctx.createOscillator();
+        o.type = 'triangle';
+        o.frequency.value = f;
+        o.detune.value = det;
+        o.connect(lp);
+        o.start(t);
+        o.stop(t + dur + 0.8);
+      }
+    }
+    this.nextChord = t + dur - 0.5;
+  }
+}
+
+export const audio = new AudioEngine();
