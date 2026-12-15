@@ -1,232 +1,731 @@
-import { COLS, ROWS } from '../engine/constants';
+import { COLS, ROWS, TILE, WORLD_H, WORLD_W } from '../engine/constants';
 import type { Grid, TileKind } from '../engine/grid';
 import type { Biome } from '../types';
-import { hash2, makeCanvas, shade } from './pixel';
-import { sprites } from './sprites';
+import { darken, ellipse, fbm, hash2, lighten, lumpy, makeCanvas, mix, rgb, rgba, seeded, softShadow, type Ctx } from './paint';
 
-/** Art resolution: 16 px per tile. The renderer draws the baked layer at 2x. */
-export const ART_TILE = 16;
+/**
+ * Painted terrain. The ground is shaded per pixel from blurred, noise-warped material fields
+ * (so roads, shores and cliffs get organic edges instead of tile seams), then vector details
+ * (trees, rocks, grass, pebbles, fountains, portals) are painted on top.
+ */
+
+export type TreeStyle = 'oak' | 'pine' | 'dead' | 'spike';
 
 export interface BiomePalette {
-  grass: string;
-  grassDots: readonly string[];
-  flowers: readonly string[];
-  high: string;
-  road: string;
-  causeway: string;
-  water: string;
-  waterLight: string;
-  lavaRock: string;
+  grass: [string, string, string]; // mid, light, dark
+  high: [string, string];
+  road: [string, string];
+  roadStyle: 'dirt' | 'cobble';
+  causeway: [string, string];
+  water: [string, string]; // deep, shallow
+  shore: string;
   lava: string;
-  bog: string;
+  lavaCrust: string;
+  bog: [string, string];
   rock: string;
-  treeLeaf: string;
-  treeTrunk: string;
-  tree: 'oak' | 'pine' | 'dead' | 'spike';
+  leaf: [string, string, string]; // dark, mid, light
+  trunk: string;
+  tree: TreeStyle;
+  flowers: readonly string[];
+  tuft: string;
   ambient: string;
   darkness: number;
+  /** Colour wash multiplied over the whole map (time of day / mood). */
+  tint: string;
 }
 
 export const BIOMES: Readonly<Record<Biome, BiomePalette>> = {
-  meadow: { grass: '#4f9d3a', grassDots: ['#5fb446', '#3f8530', '#6cc24f'], flowers: ['#ffe14a', '#ff7ab0', '#ffffff'], high: '#8fae6a', road: '#b9a27a', causeway: '#9a958a', water: '#3d8fd6', waterLight: '#9fd8ff', lavaRock: '#4a3b36', lava: '#ff7a1a', bog: '#5a4a32', rock: '#8a8a8a', treeLeaf: '#2f8a3a', treeTrunk: '#6b4a2b', tree: 'oak', ambient: '#fff2c0', darkness: 0 },
-  forest: { grass: '#33743a', grassDots: ['#3f8a44', '#2a6030', '#4a9a4a'], flowers: ['#d9f27a', '#a0e0ff'], high: '#6f8f5a', road: '#8f7a58', causeway: '#7a756a', water: '#2f7fb0', waterLight: '#8fd0ff', lavaRock: '#4a3b36', lava: '#ff7a1a', bog: '#4a3a28', rock: '#7a7a72', treeLeaf: '#1f5e2f', treeTrunk: '#5a3a22', tree: 'pine', ambient: '#c8ffd0', darkness: 0.08 },
-  volcanic: { grass: '#4a3b36', grassDots: ['#5c4840', '#3a2d29', '#614c44'], flowers: ['#ff7a1a'], high: '#8a7464', road: '#6d5a4e', causeway: '#5a5048', water: '#3d8fd6', waterLight: '#9fd8ff', lavaRock: '#3a2a26', lava: '#ff6a1a', bog: '#3a2a22', rock: '#5a4a44', treeLeaf: '#3a2a22', treeTrunk: '#2a1d16', tree: 'dead', ambient: '#ffb070', darkness: 0.12 },
-  abbey: { grass: '#5b6b5a', grassDots: ['#6a7a66', '#4c5a4a', '#73856a'], flowers: ['#c8e0a0'], high: '#7f8a7a', road: '#8a8a86', causeway: '#9a978e', water: '#2f6f7a', waterLight: '#8fd8e0', lavaRock: '#4a3b36', lava: '#ff7a1a', bog: '#4a4a3a', rock: '#7a7a7a', treeLeaf: '#3f6a3a', treeTrunk: '#4a3a2a', tree: 'oak', ambient: '#c0e8ff', darkness: 0.15 },
-  mire: { grass: '#3c4a2f', grassDots: ['#4a5a36', '#323e27', '#55663c'], flowers: ['#b0ff6a', '#7a6aa0'], high: '#5a6a4a', road: '#5a5040', causeway: '#5a5a50', water: '#2c4d3f', waterLight: '#7ac0a0', lavaRock: '#3a2a26', lava: '#ff7a1a', bog: '#2e2518', rock: '#55584e', treeLeaf: '#2a3a22', treeTrunk: '#3a2c1e', tree: 'dead', ambient: '#c0ff9a', darkness: 0.22 },
-  citadel: { grass: '#2a2433', grassDots: ['#352d40', '#221d2a', '#3d3350'], flowers: ['#a050ff'], high: '#4a405a', road: '#4a4155', causeway: '#4a4155', water: '#3a2050', waterLight: '#a070ff', lavaRock: '#1e1822', lava: '#ff3a4a', bog: '#2a1e2a', rock: '#3a3344', treeLeaf: '#3a3344', treeTrunk: '#1a1622', tree: 'spike', ambient: '#ff90c0', darkness: 0.35 },
+  meadow: {
+    grass: ['#5f913c', '#86ae4e', '#41702d'], high: ['#9a9468', '#7b7650'], road: ['#b49468', '#8a6c48'], roadStyle: 'dirt',
+    causeway: ['#a39d90', '#7b766c'], water: ['#1d5c86', '#3fa1bf'], shore: '#cdb880', lava: '#ff7a1a', lavaCrust: '#3a2b25',
+    bog: ['#4d4230', '#2f2a1e'], rock: '#8d8a84', leaf: ['#2c5a26', '#3f7d32', '#6aa647'], trunk: '#5b3f26', tree: 'oak',
+    flowers: ['#fff3a6', '#f5a3c8', '#ffffff', '#b9a6ff'], tuft: '#3d6e2b', ambient: '#fff2c8', darkness: 0, tint: '#fff6e0',
+  },
+  forest: {
+    grass: ['#41703a', '#5b8a44', '#2c5129'], high: ['#7d8a5e', '#5e6a46'], road: ['#8a7150', '#62503a'], roadStyle: 'dirt',
+    causeway: ['#8f897c', '#6a655c'], water: ['#1b4f6e', '#327f95'], shore: '#a89a6c', lava: '#ff7a1a', lavaCrust: '#3a2b25',
+    bog: ['#43392a', '#2a2419'], rock: '#7d7c74', leaf: ['#173d22', '#24592f', '#3f7d45'], trunk: '#4b3320', tree: 'pine',
+    flowers: ['#e8f7a0', '#b8e2ff'], tuft: '#2b5427', ambient: '#d8ffd8', darkness: 0.06, tint: '#eaf6e4',
+  },
+  volcanic: {
+    grass: ['#4f4641', '#655a52', '#35302d'], high: ['#71665d', '#544b44'], road: ['#7a6656', '#55463a'], roadStyle: 'dirt',
+    causeway: ['#5e554e', '#433c37'], water: ['#1d4a66', '#2f7896'], shore: '#6e6258', lava: '#ff6a12', lavaCrust: '#2c211d',
+    bog: ['#3a2c24', '#241b17'], rock: '#5a5049', leaf: ['#2a211c', '#3a2d25', '#4c3c31'], trunk: '#2e221b', tree: 'dead',
+    flowers: ['#ff8a3a'], tuft: '#3d3430', ambient: '#ffb070', darkness: 0.1, tint: '#ffe2cc',
+  },
+  abbey: {
+    grass: ['#566f4c', '#6f8a60', '#3f5639'], high: ['#848c7c', '#666d60'], road: ['#9a978e', '#6f6c66'], roadStyle: 'cobble',
+    causeway: ['#a4a094', '#76726a'], water: ['#1e4b52', '#2f7a80'], shore: '#8f8f7c', lava: '#ff7a1a', lavaCrust: '#3a2b25',
+    bog: ['#46463a', '#2c2c24'], rock: '#848480', leaf: ['#2b4a2b', '#3f6a3a', '#668f55'], trunk: '#4a3a2a', tree: 'oak',
+    flowers: ['#d8ecb0', '#ffffff'], tuft: '#3b5534', ambient: '#c8ecff', darkness: 0.12, tint: '#e2ecf2',
+  },
+  mire: {
+    grass: ['#4a5638', '#5f6b45', '#343e28'], high: ['#626b50', '#4a523c'], road: ['#665b45', '#463e2f'], roadStyle: 'dirt',
+    causeway: ['#6a6555', '#4a473c'], water: ['#24382e', '#3e5e48'], shore: '#5d5a40', lava: '#ff7a1a', lavaCrust: '#3a2b25',
+    bog: ['#3c3425', '#231e15'], rock: '#5f625a', leaf: ['#232f1d', '#33432a', '#4c5e3a'], trunk: '#3a2c1e', tree: 'dead',
+    flowers: ['#c4ff7a', '#9a8ac8'], tuft: '#323d25', ambient: '#c8ffa0', darkness: 0.2, tint: '#dfe8d0',
+  },
+  citadel: {
+    grass: ['#302a38', '#3e3647', '#211c27'], high: ['#4c4459', '#38313f'], road: ['#4f475a', '#353040'], roadStyle: 'cobble',
+    causeway: ['#4a4254', '#2f2a36'], water: ['#2a1640', '#55307a'], shore: '#3a3046', lava: '#ff3a4a', lavaCrust: '#1c151f',
+    bog: ['#2b2030', '#1a141c'], rock: '#3f384a', leaf: ['#2a2232', '#3a3046', '#55466a'], trunk: '#1a1622', tree: 'spike',
+    flowers: ['#b070ff'], tuft: '#2a2430', ambient: '#ff9ac8', darkness: 0.3, tint: '#e6d8f0',
+  },
 };
 
-type Ctx = CanvasRenderingContext2D;
+// ---------------- material fields ----------------
 
-function px(ctx: Ctx, x: number, y: number, c: string, w = 1, h = 1): void {
-  ctx.fillStyle = c;
-  ctx.fillRect(x, y, w, h);
-}
+type Mat = 'road' | 'causeway' | 'water' | 'lava' | 'bog' | 'high';
+const MATS: Mat[] = ['road', 'causeway', 'water', 'lava', 'bog', 'high'];
+const BLUR: Record<Mat, number> = { road: 5, causeway: 3, water: 9, lava: 8, bog: 10, high: 3 };
 
-function ground(ctx: Ctx, pal: BiomePalette, tx: number, ty: number, flowers: boolean): void {
-  const ox = tx * ART_TILE;
-  const oy = ty * ART_TILE;
-  px(ctx, ox, oy, pal.grass, ART_TILE, ART_TILE);
-  for (let i = 0; i < 18; i++) {
-    const x = Math.floor(hash2(tx, ty, i) * ART_TILE);
-    const y = Math.floor(hash2(ty, tx, i + 50) * ART_TILE);
-    px(ctx, ox + x, oy + y, pal.grassDots[i % pal.grassDots.length] as string);
-  }
-  if (flowers && hash2(tx, ty, 99) < 0.25) {
-    const fx = 3 + Math.floor(hash2(tx, ty, 7) * 10);
-    const fy = 3 + Math.floor(hash2(tx, ty, 8) * 10);
-    px(ctx, ox + fx, oy + fy, pal.flowers[Math.floor(hash2(tx, ty, 9) * pal.flowers.length)] as string);
-  }
-}
-
-function paintTile(ctx: Ctx, grid: Grid, pal: BiomePalette, tx: number, ty: number): void {
-  const kind = grid.kind(tx, ty);
-  const ox = tx * ART_TILE;
-  const oy = ty * ART_TILE;
-  const same = (dx: number, dy: number, k: TileKind | TileKind[]): boolean => {
-    const nx = tx + dx;
-    const ny = ty + dy;
-    if (!grid.inBounds(nx, ny)) return true;
-    const nk = grid.kind(nx, ny);
-    return Array.isArray(k) ? k.includes(nk) : nk === k;
-  };
-  switch (kind) {
-    case 'grass':
-    case 'tree':
-    case 'rock':
-    case 'pillar':
-    case 'keep':
-    case 'fountain':
-      ground(ctx, pal, tx, ty, kind === 'grass');
-      break;
-    case 'high': {
-      px(ctx, ox, oy, pal.high, ART_TILE, ART_TILE);
-      for (let i = 0; i < 10; i++) px(ctx, ox + Math.floor(hash2(tx, ty, i) * 16), oy + Math.floor(hash2(ty, tx, i) * 16), shade(pal.high, i % 2 ? 14 : -14));
-      if (!same(0, 1, 'high')) px(ctx, ox, oy + 14, shade(pal.high, -50), 16, 2);
-      if (!same(1, 0, 'high')) px(ctx, ox + 15, oy, shade(pal.high, -35), 1, 16);
-      if (!same(0, -1, 'high')) px(ctx, ox, oy, shade(pal.high, 30), 16, 1);
-      break;
-    }
-    case 'road': {
-      px(ctx, ox, oy, shade(pal.road, -25), ART_TILE, ART_TILE);
-      for (let y = 0; y < 16; y += 4)
-        for (let x = (y / 4) % 2 ? 2 : 0; x < 16; x += 4) {
-          const c = shade(pal.road, Math.floor(hash2(tx * 4 + x, ty * 4 + y, 3) * 20) - 8);
-          px(ctx, ox + x, oy + y, c, 3, 3);
-        }
-      roadEdges(ctx, ox, oy, pal.road, same, ['road', 'keep', 'portal']);
-      break;
-    }
-    case 'causeway': {
-      px(ctx, ox, oy, shade(pal.causeway, -30), ART_TILE, ART_TILE);
-      for (let y = 0; y < 16; y += 4)
-        for (let x = (y / 4) % 2 ? -4 : 0; x < 16; x += 8) {
-          const c = shade(pal.causeway, Math.floor(hash2(tx * 8 + x, ty * 4 + y, 5) * 18) - 6);
-          px(ctx, ox + Math.max(0, x), oy + y, c, Math.min(7, 7 + Math.min(0, x)), 3);
-        }
-      roadEdges(ctx, ox, oy, pal.causeway, same, ['causeway', 'keep', 'portal']);
-      break;
-    }
+function matOf(k: TileKind, m: Mat): boolean {
+  switch (m) {
+    case 'road':
+      return k === 'road' || k === 'keep' || k === 'portal';
+    case 'causeway':
+      return k === 'causeway';
     case 'water':
-      px(ctx, ox, oy, pal.water, ART_TILE, ART_TILE);
-      if (!same(0, -1, ['water', 'fountain'])) px(ctx, ox, oy, pal.waterLight, 16, 1);
-      if (!same(-1, 0, ['water', 'fountain'])) px(ctx, ox, oy, pal.waterLight, 1, 16);
-      if (!same(0, 1, ['water', 'fountain'])) px(ctx, ox, oy + 15, shade(pal.water, -30), 16, 1);
-      if (!same(1, 0, ['water', 'fountain'])) px(ctx, ox + 15, oy, shade(pal.water, -30), 1, 16);
-      break;
+      return k === 'water';
     case 'lava':
-      px(ctx, ox, oy, pal.lavaRock, ART_TILE, ART_TILE);
-      for (let i = 0; i < 6; i++) {
-        const x = Math.floor(hash2(tx, ty, i) * 14);
-        const y = Math.floor(hash2(ty, tx, i + 9) * 14);
-        px(ctx, ox + x, oy + y, shade(pal.lava, -60), 3, 1);
-      }
-      break;
+      return k === 'lava';
     case 'bog':
-      px(ctx, ox, oy, pal.bog, ART_TILE, ART_TILE);
-      for (let i = 0; i < 6; i++) px(ctx, ox + Math.floor(hash2(tx, ty, i) * 14), oy + Math.floor(hash2(ty, tx, i) * 14), shade(pal.bog, 18), 2, 1);
-      break;
-    case 'portal':
-      ground(ctx, pal, tx, ty, false);
-      px(ctx, ox + 2, oy + 2, '#1a0f2a', 12, 12);
-      break;
+      return k === 'bog';
+    case 'high':
+      return k === 'high';
   }
 }
 
-function roadEdges(ctx: Ctx, ox: number, oy: number, base: string, same: (dx: number, dy: number, k: TileKind[]) => boolean, ks: TileKind[]): void {
-  const edge = shade(base, -55);
-  if (!same(0, -1, ks)) px(ctx, ox, oy, edge, 16, 1);
-  if (!same(0, 1, ks)) px(ctx, ox, oy + 15, edge, 16, 1);
-  if (!same(-1, 0, ks)) px(ctx, ox, oy, edge, 1, 16);
-  if (!same(1, 0, ks)) px(ctx, ox + 15, oy, edge, 1, 16);
+function boxBlur(src: Float32Array, w: number, h: number, r: number): Float32Array {
+  if (r <= 0) return src;
+  const tmp = new Float32Array(src.length);
+  const out = new Float32Array(src.length);
+  const span = r * 2 + 1;
+  for (let y = 0; y < h; y++) {
+    let acc = 0;
+    for (let x = -r; x <= r; x++) acc += src[y * w + Math.min(w - 1, Math.max(0, x))] as number;
+    for (let x = 0; x < w; x++) {
+      tmp[y * w + x] = acc / span;
+      acc += (src[y * w + Math.min(w - 1, x + r + 1)] as number) - (src[y * w + Math.max(0, x - r)] as number);
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let acc = 0;
+    for (let y = -r; y <= r; y++) acc += tmp[Math.min(h - 1, Math.max(0, y)) * w + x] as number;
+    for (let y = 0; y < h; y++) {
+      out[y * w + x] = acc / span;
+      acc += (tmp[Math.min(h - 1, y + r + 1) * w + x] as number) - (tmp[Math.max(0, y - r) * w + x] as number);
+    }
+  }
+  return out;
 }
 
-function tree(ctx: Ctx, pal: BiomePalette, tx: number, ty: number): void {
-  const ox = tx * ART_TILE;
-  const oy = ty * ART_TILE;
-  px(ctx, ox + 3, oy + 13, 'rgba(0,0,0,0.25)', 11, 3);
-  if (pal.tree === 'pine') {
-    px(ctx, ox + 7, oy + 11, pal.treeTrunk, 2, 4);
-    for (let i = 0; i < 9; i++) {
-      const w = 2 + Math.floor(i * 1.2);
-      px(ctx, ox + 8 - w / 2, oy - 2 + i * 1.5, pal.treeLeaf, w, 2);
+function buildFields(grid: Grid): Record<Mat, Float32Array> {
+  const W = WORLD_W;
+  const H = WORLD_H;
+  const out = {} as Record<Mat, Float32Array>;
+  for (const m of MATS) {
+    const f = new Float32Array(W * H);
+    for (let ty = 0; ty < ROWS; ty++)
+      for (let tx = 0; tx < COLS; tx++) {
+        if (!matOf(grid.kind(tx, ty), m)) continue;
+        for (let y = ty * TILE; y < (ty + 1) * TILE; y++) f.fill(1, y * W + tx * TILE, y * W + (tx + 1) * TILE);
+      }
+    out[m] = boxBlur(boxBlur(f, W, H, BLUR[m]), W, H, Math.ceil(BLUR[m] / 2));
+  }
+  return out;
+}
+
+function sample(f: Float32Array, x: number, y: number): number {
+  const xi = Math.max(0, Math.min(WORLD_W - 2, Math.floor(x)));
+  const yi = Math.max(0, Math.min(WORLD_H - 2, Math.floor(y)));
+  const fx = Math.max(0, Math.min(1, x - xi));
+  const fy = Math.max(0, Math.min(1, y - yi));
+  const i = yi * WORLD_W + xi;
+  const a = f[i] as number;
+  const b = f[i + 1] as number;
+  const c = f[i + WORLD_W] as number;
+  const d = f[i + WORLD_W + 1] as number;
+  return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+}
+
+const sstep = (e0: number, e1: number, x: number): number => {
+  const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+};
+
+type RGB = [number, number, number];
+const lerp3 = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+// ---------------- ground shading ----------------
+
+function paintGround(ctx: Ctx, grid: Grid, pal: BiomePalette, K: number, seed: number): void {
+  const W = WORLD_W * K;
+  const H = WORLD_H * K;
+  const fields = buildFields(grid);
+  const img = ctx.createImageData(W, H);
+  const data = img.data;
+  const G = pal.grass.map(rgb) as [RGB, RGB, RGB];
+  const HI = pal.high.map(rgb) as [RGB, RGB];
+  const RD = pal.road.map(rgb) as [RGB, RGB];
+  const CW = pal.causeway.map(rgb) as [RGB, RGB];
+  const WA = pal.water.map(rgb) as [RGB, RGB];
+  const SH = rgb(pal.shore);
+  const LV = rgb(pal.lava);
+  const LC = rgb(pal.lavaCrust);
+  const BG = pal.bog.map(rgb) as [RGB, RGB];
+  const TI = rgb(pal.tint);
+  const cobble = pal.roadStyle === 'cobble';
+
+  // Coarse noise lattice (every 2 world px) interpolated per pixel keeps the bake fast.
+  const CW2 = Math.ceil(WORLD_W / 2) + 2;
+  const CH2 = Math.ceil(WORLD_H / 2) + 2;
+  const nBase = new Float32Array(CW2 * CH2);
+  const nWarpX = new Float32Array(CW2 * CH2);
+  const nWarpY = new Float32Array(CW2 * CH2);
+  const nDetail = new Float32Array(CW2 * CH2);
+  for (let j = 0; j < CH2; j++)
+    for (let i = 0; i < CW2; i++) {
+      const x = i * 2;
+      const y = j * 2;
+      const k = j * CW2 + i;
+      nBase[k] = fbm(x / 90, y / 90, 4, seed);
+      nWarpX[k] = fbm(x / 40, y / 40, 3, seed + 101) - 0.5;
+      nWarpY[k] = fbm(x / 40, y / 40, 3, seed + 202) - 0.5;
+      nDetail[k] = fbm(x / 14, y / 14, 3, seed + 303);
     }
-    px(ctx, ox + 9, oy + 4, shade(pal.treeLeaf, 25), 2, 1);
-  } else if (pal.tree === 'dead') {
-    px(ctx, ox + 7, oy + 3, pal.treeTrunk, 2, 12);
-    px(ctx, ox + 4, oy + 5, pal.treeTrunk, 3, 1);
-    px(ctx, ox + 4, oy + 3, pal.treeTrunk, 1, 2);
-    px(ctx, ox + 9, oy + 7, pal.treeTrunk, 3, 1);
-    px(ctx, ox + 11, oy + 5, pal.treeTrunk, 1, 2);
-  } else if (pal.tree === 'spike') {
-    for (let i = 0; i < 12; i++) {
-      const w = Math.max(1, 6 - Math.floor(i / 2));
-      px(ctx, ox + 8 - w / 2, oy + 14 - i, i % 3 ? '#3a3344' : '#5a2a6a', w, 1);
+  const lat = (arr: Float32Array, x: number, y: number): number => {
+    const gx = x / 2;
+    const gy = y / 2;
+    const xi = Math.min(CW2 - 2, Math.floor(gx));
+    const yi = Math.min(CH2 - 2, Math.floor(gy));
+    const fx = gx - xi;
+    const fy = gy - yi;
+    const i = yi * CW2 + xi;
+    const a = arr[i] as number;
+    const b = arr[i + 1] as number;
+    const c = arr[i + CW2] as number;
+    const d = arr[i + CW2 + 1] as number;
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+  };
+
+  let p = 0;
+  for (let py = 0; py < H; py++) {
+    const wy = (py + 0.5) / K;
+    for (let px = 0; px < W; px++) {
+      const wx = (px + 0.5) / K;
+      const base = lat(nBase, wx, wy);
+      const detail = lat(nDetail, wx, wy);
+      const grain = hash2(px, py, seed) - 0.5;
+      const sx = wx + lat(nWarpX, wx, wy) * 15;
+      const sy = wy + lat(nWarpY, wx, wy) * 15;
+
+      // grass: two-tone mottling plus fine grain
+      let c: RGB = lerp3(G[2], G[0], sstep(0.25, 0.55, base));
+      c = lerp3(c, G[1], sstep(0.55, 0.85, base * 0.7 + detail * 0.4));
+      const lum = 1 + grain * 0.09 + (detail - 0.5) * 0.12;
+
+      // high ground plateaus with lit north rims and shaded south cliffs
+      const hi = sample(fields.high, sx, sy);
+      if (hi > 0.02) {
+        const hc = lerp3(HI[1], HI[0], sstep(0.3, 0.7, detail));
+        const t = sstep(0.42, 0.58, hi);
+        c = lerp3(c, hc, t);
+        const below = sample(fields.high, sx, sy + 4);
+        const above = sample(fields.high, sx, sy - 3);
+        if (t > 0.3 && below < hi - 0.08) c = lerp3(c, [c[0] * 0.55, c[1] * 0.5, c[2] * 0.5], Math.min(1, (hi - below) * 3));
+        if (t > 0.3 && above < hi - 0.08) c = lerp3(c, [255, 250, 230], Math.min(0.35, (hi - above) * 1.2));
+        if (t < 0.5 && hi > 0.2 && below > hi) c = lerp3(c, [0, 0, 0], 0.18 * sstep(0.2, 0.5, hi)); // ambient occlusion at cliff base
+      }
+
+      // water with shallows, foam and a sandy shore
+      const wa = sample(fields.water, sx, sy);
+      if (wa > 0.15) {
+        const shore = sstep(0.15, 0.4, wa) * (1 - sstep(0.45, 0.55, wa));
+        c = lerp3(c, SH, shore * 0.85);
+        const t = sstep(0.46, 0.54, wa);
+        if (t > 0) {
+          const depth = sstep(0.55, 0.95, wa + (detail - 0.5) * 0.2);
+          let wc = lerp3(WA[1], WA[0], depth);
+          const foam = 1 - Math.min(1, Math.abs(wa - 0.56) * 22);
+          if (foam > 0) wc = lerp3(wc, [230, 245, 245], foam * 0.55);
+          const ripple = Math.sin(wx * 0.35 + wy * 0.12 + detail * 9);
+          if (ripple > 0.92) wc = lerp3(wc, [255, 255, 255], 0.12);
+          c = lerp3(c, wc, t);
+        }
+      }
+
+      // bog: dark mud with glossy puddles
+      const bg = sample(fields.bog, sx, sy);
+      if (bg > 0.2) {
+        const t = sstep(0.35, 0.6, bg);
+        let bc = lerp3(BG[0], BG[1], sstep(0.4, 0.7, detail));
+        if (detail > 0.62) bc = lerp3(bc, [70, 90, 80], 0.35);
+        c = lerp3(c, bc, t);
+      }
+
+      // lava fields: crusted rock with glowing fissures
+      const lv = sample(fields.lava, sx, sy);
+      if (lv > 0.15) {
+        const t = sstep(0.3, 0.55, lv);
+        let lc: RGB = lerp3(LC, [LC[0] * 0.6, LC[1] * 0.6, LC[2] * 0.6], detail);
+        const crack = 1 - Math.min(1, Math.abs(detail - 0.5) * 18);
+        const pool = sstep(0.7, 0.95, lv) * sstep(0.45, 0.65, base);
+        const heat = Math.max(crack * sstep(0.45, 0.7, lv), pool);
+        lc = lerp3(lc, LV, heat);
+        if (heat > 0.6) lc = lerp3(lc, [255, 230, 140], (heat - 0.6) * 1.5);
+        c = lerp3(c, lc, t);
+        if (lv > 0.1 && t < 0.5) c = lerp3(c, [LV[0] * 0.6, LV[1] * 0.3, LV[2] * 0.2], 0.25 * sstep(0.1, 0.3, lv)); // scorched rim
+      }
+
+      // roads: worn dirt or cobbles with darker ruts at the edges
+      const rd = sample(fields.road, sx, sy);
+      const cw = sample(fields.causeway, sx, sy);
+      const pathW = Math.max(rd, cw);
+      if (pathW > 0.2) {
+        const isCause = cw > rd;
+        const PAL = isCause ? CW : RD;
+        const t = sstep(0.42, 0.55, pathW);
+        let rc = lerp3(PAL[1], PAL[0], sstep(0.3, 0.7, detail * 0.6 + base * 0.4));
+        if (cobble || isCause) {
+          const sz = isCause ? 7 : 4.5;
+          const row = Math.floor(wy / sz);
+          const ox = (row % 2) * sz * 0.5;
+          const col = Math.floor((wx + ox) / (sz * 1.3));
+          const u = ((wx + ox) % (sz * 1.3)) / (sz * 1.3);
+          const v = (wy % sz) / sz;
+          const edge = Math.min(u, 1 - u, v * 1.3, (1 - v) * 1.3);
+          const stone = hash2(col, row, seed + 7);
+          rc = lerp3(rc, lerp3(PAL[0], [255, 255, 255], 0.12), stone * 0.5);
+          if (edge < 0.12) rc = lerp3(rc, PAL[1], 0.8 * (1 - edge / 0.12));
+          else if (v < 0.35) rc = lerp3(rc, [255, 255, 255], 0.06);
+        } else {
+          const rut = 1 - Math.min(1, Math.abs(pathW - 0.62) * 9);
+          rc = lerp3(rc, PAL[1], rut * 0.45);
+          if (hash2(px >> 1, py >> 1, seed + 9) > 0.985) rc = lerp3(rc, [235, 225, 205], 0.5);
+        }
+        c = lerp3(c, rc, t);
+        if (t > 0 && t < 1) c = lerp3(c, [c[0] * 0.75, c[1] * 0.75, c[2] * 0.7], (1 - Math.abs(t - 0.5) * 2) * 0.35);
+      }
+
+      // global mood tint and grain
+      data[p] = Math.min(255, (c[0] * TI[0] * lum) / 255);
+      data[p + 1] = Math.min(255, (c[1] * TI[1] * lum) / 255);
+      data[p + 2] = Math.min(255, (c[2] * TI[2] * lum) / 255);
+      data[p + 3] = 255;
+      p += 4;
     }
-    px(ctx, ox + 7, oy + 4, '#c070ff', 1, 1);
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+// ---------------- vector details ----------------
+
+export function drawTree(ctx: Ctx, style: TreeStyle, pal: Pick<BiomePalette, 'leaf' | 'trunk'>, x: number, y: number, s: number, rnd: () => number): void {
+  const [dark, mid, light] = pal.leaf;
+  if (style === 'pine') {
+    softShadow(ctx, x + 6 * s, y + 1, 13 * s, 5 * s, 0.4);
+    ctx.fillStyle = pal.trunk;
+    ctx.fillRect(x - 1.6 * s, y - 7 * s, 3.2 * s, 8 * s);
+    const tiers = 4;
+    for (let i = 0; i < tiers; i++) {
+      const ty = y - 6 * s - i * 7 * s;
+      const w = (13 - i * 2.6) * s;
+      const h = 13 * s;
+      const g = ctx.createLinearGradient(x - w, 0, x + w, 0);
+      g.addColorStop(0, light);
+      g.addColorStop(0.45, mid);
+      g.addColorStop(1, dark);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(x, ty - h);
+      ctx.quadraticCurveTo(x - w * 0.4, ty - h * 0.4, x - w, ty);
+      ctx.quadraticCurveTo(x, ty + 3 * s, x + w, ty);
+      ctx.quadraticCurveTo(x + w * 0.4, ty - h * 0.4, x, ty - h);
+      ctx.fill();
+      ctx.fillStyle = rgba(dark, 0.45);
+      ctx.beginPath();
+      ctx.moveTo(x - w, ty);
+      ctx.quadraticCurveTo(x, ty + 3 * s, x + w, ty);
+      ctx.quadraticCurveTo(x, ty - 2 * s, x - w, ty);
+      ctx.fill();
+    }
+    return;
+  }
+  if (style === 'dead') {
+    softShadow(ctx, x + 5 * s, y + 1, 11 * s, 4 * s, 0.35);
+    ctx.strokeStyle = pal.trunk;
+    ctx.lineCap = 'round';
+    const branch = (bx: number, by: number, ang: number, len: number, w: number, depth: number): void => {
+      const ex = bx + Math.cos(ang) * len;
+      const ey = by + Math.sin(ang) * len;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.quadraticCurveTo((bx + ex) / 2 + (rnd() - 0.5) * 4 * s, (by + ey) / 2, ex, ey);
+      ctx.stroke();
+      if (depth > 0) {
+        branch(ex, ey, ang - 0.5 - rnd() * 0.3, len * 0.65, w * 0.6, depth - 1);
+        branch(ex, ey, ang + 0.45 + rnd() * 0.3, len * 0.6, w * 0.6, depth - 1);
+      }
+    };
+    branch(x, y, -Math.PI / 2 + (rnd() - 0.5) * 0.3, 14 * s, 3.6 * s, 3);
+    ctx.strokeStyle = rgba(lighten(pal.trunk, 0.3), 0.6);
+    ctx.lineWidth = 0.8 * s;
+    ctx.beginPath();
+    ctx.moveTo(x - 0.8 * s, y);
+    ctx.lineTo(x - 0.8 * s, y - 12 * s);
+    ctx.stroke();
+    return;
+  }
+  if (style === 'spike') {
+    softShadow(ctx, x + 5 * s, y + 1, 10 * s, 4 * s, 0.45);
+    const shards = 3 + Math.floor(rnd() * 2);
+    for (let i = 0; i < shards; i++) {
+      const ox = (rnd() - 0.5) * 12 * s;
+      const h = (12 + rnd() * 16) * s;
+      const w = (3 + rnd() * 2.5) * s;
+      const lean = (rnd() - 0.5) * 6 * s;
+      const g = ctx.createLinearGradient(x + ox - w, 0, x + ox + w, 0);
+      g.addColorStop(0, '#5b4a72');
+      g.addColorStop(0.5, '#2a2234');
+      g.addColorStop(1, '#16121c');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(x + ox - w, y);
+      ctx.lineTo(x + ox + lean, y - h);
+      ctx.lineTo(x + ox + w, y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(190,120,255,0.55)';
+      ctx.lineWidth = 0.6 * s;
+      ctx.beginPath();
+      ctx.moveTo(x + ox, y - 1);
+      ctx.lineTo(x + ox + lean * 0.9, y - h * 0.9);
+      ctx.stroke();
+    }
+    return;
+  }
+  // oak: layered canopy lit from the upper left
+  softShadow(ctx, x + 8 * s, y + 1, 16 * s, 6 * s, 0.4);
+  ctx.fillStyle = pal.trunk;
+  ctx.beginPath();
+  ctx.moveTo(x - 2.5 * s, y + 1);
+  ctx.quadraticCurveTo(x - 1.2 * s, y - 6 * s, x - 1.5 * s, y - 11 * s);
+  ctx.lineTo(x + 1.8 * s, y - 11 * s);
+  ctx.quadraticCurveTo(x + 1.2 * s, y - 6 * s, x + 2.8 * s, y + 1);
+  ctx.closePath();
+  ctx.fill();
+  const cy = y - 19 * s;
+  ctx.fillStyle = dark;
+  lumpy(ctx, x, cy + 2 * s, 14 * s, 11 * s, 11, 0.35, rnd);
+  ctx.fill();
+  const g = ctx.createRadialGradient(x - 5 * s, cy - 6 * s, 1, x, cy, 15 * s);
+  g.addColorStop(0, light);
+  g.addColorStop(0.55, mid);
+  g.addColorStop(1, dark);
+  ctx.fillStyle = g;
+  lumpy(ctx, x - 0.8 * s, cy - 0.5 * s, 12.5 * s, 10 * s, 10, 0.32, rnd);
+  ctx.fill();
+  for (let i = 0; i < 5; i++) {
+    const a = rnd() * Math.PI * 2;
+    const r = rnd() * 8 * s;
+    ctx.fillStyle = rgba(i % 2 ? light : lighten(light, 0.15), 0.35);
+    lumpy(ctx, x - 3 * s + Math.cos(a) * r, cy - 3 * s + Math.sin(a) * r * 0.7, 3.5 * s, 2.8 * s, 6, 0.4, rnd);
+    ctx.fill();
+  }
+}
+
+function drawRock(ctx: Ctx, color: string, x: number, y: number, s: number, rnd: () => number): void {
+  softShadow(ctx, x + 3 * s, y + 1.5 * s, 11 * s, 4 * s, 0.45);
+  const g = ctx.createLinearGradient(x - 9 * s, y - 12 * s, x + 8 * s, y + 2 * s);
+  g.addColorStop(0, lighten(color, 0.35));
+  g.addColorStop(0.5, color);
+  g.addColorStop(1, darken(color, 0.45));
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.moveTo(x - 10 * s, y + 1 * s);
+  ctx.lineTo(x - 8 * s, y - 6 * s);
+  ctx.lineTo(x - 3 * s, y - 10 * s - rnd() * 2 * s);
+  ctx.lineTo(x + 4 * s, y - 9 * s);
+  ctx.lineTo(x + 9 * s, y - 3 * s);
+  ctx.lineTo(x + 9 * s, y + 1.5 * s);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = rgba(darken(color, 0.6), 0.5);
+  ctx.lineWidth = 0.7 * s;
+  ctx.stroke();
+  ctx.strokeStyle = rgba(lighten(color, 0.5), 0.4);
+  ctx.beginPath();
+  ctx.moveTo(x - 7 * s, y - 5 * s);
+  ctx.lineTo(x - 3 * s, y - 8.5 * s);
+  ctx.lineTo(x + 3 * s, y - 7.5 * s);
+  ctx.stroke();
+  ctx.strokeStyle = rgba(darken(color, 0.5), 0.5);
+  ctx.beginPath();
+  ctx.moveTo(x - 1 * s, y - 8 * s);
+  ctx.lineTo(x + 1 * s, y - 2 * s);
+  ctx.stroke();
+}
+
+function drawPillar(ctx: Ctx, pal: BiomePalette, x: number, y: number): void {
+  const dark = pal.tree === 'spike';
+  const c = dark ? '#3a3246' : '#bdb8aa';
+  softShadow(ctx, x + 5, y + 1, 12, 4.5, 0.45);
+  const g = ctx.createLinearGradient(x - 7, 0, x + 7, 0);
+  g.addColorStop(0, lighten(c, 0.25));
+  g.addColorStop(0.4, c);
+  g.addColorStop(1, darken(c, 0.5));
+  ctx.fillStyle = darken(c, 0.2);
+  ctx.fillRect(x - 9, y - 4, 18, 5);
+  ctx.fillStyle = g;
+  ctx.fillRect(x - 6.5, y - 26, 13, 23);
+  ctx.strokeStyle = rgba(darken(c, 0.5), 0.5);
+  ctx.lineWidth = 0.6;
+  for (const fx of [-3, 0, 3]) {
+    ctx.beginPath();
+    ctx.moveTo(x + fx, y - 25);
+    ctx.lineTo(x + fx, y - 4);
+    ctx.stroke();
+  }
+  // broken top
+  ctx.fillStyle = lighten(c, 0.15);
+  ctx.beginPath();
+  ctx.moveTo(x - 7, y - 26);
+  ctx.lineTo(x - 2, y - 30);
+  ctx.lineTo(x + 2, y - 27);
+  ctx.lineTo(x + 7, y - 29);
+  ctx.lineTo(x + 7, y - 25);
+  ctx.lineTo(x - 7, y - 25);
+  ctx.closePath();
+  ctx.fill();
+  if (dark) {
+    ctx.fillStyle = 'rgba(200,120,255,0.85)';
+    ctx.fillRect(x - 1, y - 20, 2, 6);
+    ctx.fillRect(x - 3, y - 18, 6, 1.5);
   } else {
-    px(ctx, ox + 7, oy + 10, pal.treeTrunk, 2, 5);
-    for (let y = 0; y < 10; y++) {
-      const w = Math.round(12 - Math.abs(y - 5) * 1.5);
-      px(ctx, ox + 8 - w / 2, oy + y, pal.treeLeaf, w, 1);
+    ctx.fillStyle = rgba('#4f7a3a', 0.6);
+    lumpy(ctx, x - 4, y - 6, 4, 3, 6, 0.5, seeded(x * 7 + y));
+    ctx.fill();
+  }
+}
+
+function drawFountain(ctx: Ctx, x: number, y: number): void {
+  // x, y: top-left of the 2x2 tile area
+  const cx = x + TILE;
+  const cy = y + TILE + 4;
+  softShadow(ctx, cx + 4, cy + 6, 30, 14, 0.4);
+  ctx.fillStyle = '#9d988a';
+  ellipse(ctx, cx, cy + 3, 29, 20);
+  ctx.fill();
+  const rim = ctx.createLinearGradient(cx - 28, cy - 20, cx + 28, cy + 20);
+  rim.addColorStop(0, '#ece6d6');
+  rim.addColorStop(1, '#a8a292');
+  ctx.fillStyle = rim;
+  ellipse(ctx, cx, cy, 28, 19);
+  ctx.fill();
+  const water = ctx.createRadialGradient(cx - 6, cy - 6, 2, cx, cy, 24);
+  water.addColorStop(0, '#9fe4ff');
+  water.addColorStop(0.5, '#3fa1d0');
+  water.addColorStop(1, '#1d5c86');
+  ctx.fillStyle = water;
+  ellipse(ctx, cx, cy, 23, 15);
+  ctx.fill();
+  ctx.fillStyle = '#d6d0c0';
+  ellipse(ctx, cx, cy + 1, 6, 4);
+  ctx.fill();
+  ctx.fillStyle = vgradSimple(ctx, cx - 3, cx + 3, '#f0ead8', '#a8a292');
+  ctx.fillRect(cx - 2.5, cy - 16, 5, 17);
+  ctx.fillStyle = '#e8e2d2';
+  ellipse(ctx, cx, cy - 16, 8, 3.5);
+  ctx.fill();
+  ctx.fillStyle = '#7fe0ff';
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - 27);
+  ctx.lineTo(cx + 3.5, cy - 20);
+  ctx.lineTo(cx, cy - 17);
+  ctx.lineTo(cx - 3.5, cy - 20);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function vgradSimple(ctx: Ctx, x0: number, x1: number, a: string, b: string): CanvasGradient {
+  const g = ctx.createLinearGradient(x0, 0, x1, 0);
+  g.addColorStop(0, a);
+  g.addColorStop(1, b);
+  return g;
+}
+
+function drawPlaza(ctx: Ctx, tx: number, ty: number, pal: BiomePalette): void {
+  const x = tx * TILE - 6;
+  const y = ty * TILE - 2;
+  const w = TILE * 2 + 12;
+  const h = TILE * 2 + 8;
+  const stone = pal.tree === 'spike' ? '#5a5266' : '#b9b3a3';
+  softShadow(ctx, x + w / 2, y + h / 2 + 2, w * 0.62, h * 0.6, 0.3);
+  ctx.fillStyle = darken(stone, 0.25);
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 8);
+  ctx.fill();
+  const rnd = seeded(tx * 31 + ty);
+  for (let yy = y + 2; yy < y + h - 2; yy += 7) {
+    const off = ((yy - y) / 7) % 2 ? 0 : 5;
+    for (let xx = x + 2 - off; xx < x + w - 2; xx += 10) {
+      const sx = Math.max(x + 2, xx);
+      const ex = Math.min(x + w - 2, xx + 9);
+      if (ex - sx < 2) continue;
+      ctx.fillStyle = mix(stone, rnd() > 0.5 ? '#ffffff' : '#000000', rnd() * 0.12);
+      ctx.fillRect(sx, yy, ex - sx, 6);
     }
-    px(ctx, ox + 5, oy + 2, shade(pal.treeLeaf, 30), 2, 2);
-    px(ctx, ox + 10, oy + 6, shade(pal.treeLeaf, -20), 2, 2);
   }
 }
 
-function rock(ctx: Ctx, pal: BiomePalette, tx: number, ty: number, pillar: boolean): void {
-  const ox = tx * ART_TILE;
-  const oy = ty * ART_TILE;
-  px(ctx, ox + 2, oy + 12, 'rgba(0,0,0,0.25)', 12, 3);
-  if (pillar) {
-    const c = pal.rock;
-    px(ctx, ox + 5, oy + 1, c, 6, 13);
-    px(ctx, ox + 9, oy + 1, shade(c, -30), 2, 13);
-    px(ctx, ox + 4, oy + 12, shade(c, 10), 8, 2);
-    px(ctx, ox + 4, oy + 1, shade(c, 15), 8, 2);
-  } else {
-    px(ctx, ox + 3, oy + 5, pal.rock, 10, 8);
-    px(ctx, ox + 4, oy + 3, pal.rock, 7, 2);
-    px(ctx, ox + 9, oy + 5, shade(pal.rock, -28), 4, 8);
-    px(ctx, ox + 4, oy + 4, shade(pal.rock, 30), 3, 1);
+function drawPortalBase(ctx: Ctx, tx: number, ty: number): void {
+  const cx = tx * TILE + TILE / 2;
+  const cy = ty * TILE + TILE / 2;
+  const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, 20);
+  g.addColorStop(0, 'rgba(20,5,35,0.95)');
+  g.addColorStop(0.6, 'rgba(40,10,60,0.7)');
+  g.addColorStop(1, 'rgba(40,10,60,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 20, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(176,96,255,0.6)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+  ctx.stroke();
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    ctx.fillStyle = 'rgba(210,150,255,0.7)';
+    ctx.fillRect(cx + Math.cos(a) * 13 - 1, cy + Math.sin(a) * 13 - 1, 2, 2);
   }
 }
 
-function fountain(ctx: Ctx, tx: number, ty: number): void {
-  const ox = tx * ART_TILE;
-  const oy = ty * ART_TILE;
-  px(ctx, ox + 1, oy + 3, '#bdb6a2', 30, 27);
-  px(ctx, ox + 3, oy + 5, '#3d8fd6', 26, 22);
-  px(ctx, ox + 3, oy + 5, '#7fc4ff', 26, 2);
-  px(ctx, ox + 13, oy + 10, '#d8d2c0', 6, 12);
-  px(ctx, ox + 14, oy + 6, '#7fe0ff', 4, 4);
-  px(ctx, ox + 15, oy + 5, '#ffffff', 2, 1);
+interface Deco {
+  y: number;
+  draw: () => void;
 }
 
-/** Bakes the static terrain of a map at art resolution (352x208). */
-export function bakeTerrain(grid: Grid, biome: Biome): HTMLCanvasElement {
+/** Bakes a map's static terrain at K device pixels per world pixel. */
+export function bakeTerrain(grid: Grid, biome: Biome, K = 2): HTMLCanvasElement {
   const pal = BIOMES[biome];
-  const [c, ctx] = makeCanvas(COLS * ART_TILE, ROWS * ART_TILE);
-  for (let ty = 0; ty < ROWS; ty++) for (let tx = 0; tx < COLS; tx++) paintTile(ctx, grid, pal, tx, ty);
+  const seed = biome.length * 131 + COLS * 7;
+  const [c, ctx] = makeCanvas(WORLD_W * K, WORLD_H * K);
+  paintGround(ctx, grid, pal, K, seed);
+  ctx.save();
+  ctx.scale(K, K);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  const rnd = seeded(seed + grid.buildableCount());
+
+  // grass tufts and flowers on open ground
+  for (let ty = 0; ty < ROWS; ty++)
+    for (let tx = 0; tx < COLS; tx++) {
+      const k = grid.kind(tx, ty);
+      if (k !== 'grass' && k !== 'high' && k !== 'tree') continue;
+      const n = k === 'tree' ? 2 : 3;
+      for (let i = 0; i < n; i++) {
+        const x = tx * TILE + 3 + rnd() * (TILE - 6);
+        const y = ty * TILE + 4 + rnd() * (TILE - 6);
+        ctx.strokeStyle = rgba(rnd() > 0.5 ? pal.tuft : lighten(pal.grass[1], 0.15), 0.75);
+        ctx.lineWidth = 0.7;
+        for (let b = 0; b < 5; b++) {
+          const bx = x + (b - 2) * 0.9;
+          ctx.beginPath();
+          ctx.moveTo(bx, y);
+          ctx.quadraticCurveTo(bx + (b - 2) * 0.6, y - 2.5, bx + (b - 2) * 1.2 + (rnd() - 0.5), y - 3.5 - rnd() * 2);
+          ctx.stroke();
+        }
+      }
+      if (k === 'grass' && rnd() < 0.35) {
+        const fx = tx * TILE + 4 + rnd() * (TILE - 8);
+        const fy = ty * TILE + 4 + rnd() * (TILE - 8);
+        const col = pal.flowers[Math.floor(rnd() * pal.flowers.length)] ?? '#ffffff';
+        for (let f = 0; f < 3; f++) {
+          const ox = fx + (rnd() - 0.5) * 6;
+          const oy = fy + (rnd() - 0.5) * 5;
+          ctx.fillStyle = col;
+          for (let pt = 0; pt < 5; pt++) {
+            const a = (pt / 5) * Math.PI * 2;
+            ctx.beginPath();
+            ctx.arc(ox + Math.cos(a) * 0.9, oy + Math.sin(a) * 0.9, 0.7, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.fillStyle = '#ffd86a';
+          ctx.beginPath();
+          ctx.arc(ox, oy, 0.45, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+  // pebbles along dirt roads
+  if (pal.roadStyle === 'dirt') {
+    for (let ty = 0; ty < ROWS; ty++)
+      for (let tx = 0; tx < COLS; tx++) {
+        if (grid.kind(tx, ty) !== 'road') continue;
+        for (let i = 0; i < 3; i++) {
+          const x = tx * TILE + 4 + rnd() * (TILE - 8);
+          const y = ty * TILE + 4 + rnd() * (TILE - 8);
+          const r = 0.6 + rnd() * 1.1;
+          ctx.fillStyle = 'rgba(0,0,0,0.25)';
+          ellipse(ctx, x + 0.4, y + 0.5, r, r * 0.7);
+          ctx.fill();
+          ctx.fillStyle = mix(pal.road[0], '#ffffff', 0.15 + rnd() * 0.2);
+          ellipse(ctx, x, y, r, r * 0.7);
+          ctx.fill();
+        }
+      }
+  }
+
+  // tall objects, painted back-to-front
+  const decos: Deco[] = [];
   let fountainDone = false;
   let keepDone = false;
   for (let ty = 0; ty < ROWS; ty++)
     for (let tx = 0; tx < COLS; tx++) {
       const k = grid.kind(tx, ty);
-      if (k === 'tree') tree(ctx, pal, tx, ty);
-      else if (k === 'rock') rock(ctx, pal, tx, ty, false);
-      else if (k === 'pillar') rock(ctx, pal, tx, ty, true);
-      else if (k === 'fountain' && !fountainDone) {
-        fountain(ctx, tx, ty);
+      const x = tx * TILE;
+      const y = ty * TILE;
+      if (k === 'tree') {
+        const count = pal.tree === 'pine' ? 2 : 1;
+        for (let i = 0; i < count; i++) {
+          const ox = x + TILE / 2 + (rnd() - 0.5) * 12 + (count > 1 ? (i - 0.5) * 10 : 0);
+          const oy = y + TILE - 5 - rnd() * 6 - (count > 1 ? i * 6 : 0);
+          const s = 0.85 + rnd() * 0.35;
+          const r2 = seeded(tx * 97 + ty * 13 + i);
+          decos.push({ y: oy, draw: () => drawTree(ctx, pal.tree, pal, ox, oy, s, r2) });
+        }
+      } else if (k === 'rock') {
+        const r2 = seeded(tx * 53 + ty * 29);
+        decos.push({ y: y + TILE - 8, draw: () => {
+          drawRock(ctx, pal.rock, x + TILE / 2 + 2, y + TILE - 8, 1.1, r2);
+          drawRock(ctx, darken(pal.rock, 0.1), x + 8, y + TILE - 4, 0.55, r2);
+        } });
+      } else if (k === 'pillar') {
+        decos.push({ y: y + TILE - 6, draw: () => drawPillar(ctx, pal, x + TILE / 2, y + TILE - 6) });
+      } else if (k === 'fountain' && !fountainDone) {
         fountainDone = true;
+        decos.push({ y: y + TILE, draw: () => drawFountain(ctx, x, y) });
       } else if (k === 'keep' && !keepDone) {
         keepDone = true;
-        const ks = sprites.keep();
-        px(ctx, tx * ART_TILE + 1, ty * ART_TILE + 26, 'rgba(0,0,0,0.3)', 30, 6);
-        ctx.drawImage(ks, tx * ART_TILE + 16 - ks.width / 2, ty * ART_TILE + 32 - ks.height);
+        drawPlaza(ctx, tx, ty, pal);
+      } else if (k === 'portal') {
+        drawPortalBase(ctx, tx, ty);
       }
     }
+  decos.sort((a, b) => a.y - b.y);
+  for (const d of decos) d.draw();
+
+  // soft vignette for depth
+  const vg = ctx.createRadialGradient(WORLD_W / 2, WORLD_H / 2, WORLD_H * 0.45, WORLD_W / 2, WORLD_H / 2, WORLD_W * 0.62);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.28)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+  ctx.restore();
   return c;
 }
 

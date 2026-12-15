@@ -280,9 +280,9 @@ export class Effects {
   drawWorld(ctx: CanvasRenderingContext2D): void {
     for (const r of this.rings) {
       const u = 1 - r.life / r.max;
-      ctx.globalAlpha = Math.max(0, 1 - u) * 0.9;
+      ctx.globalAlpha = Math.max(0, 1 - u) * 0.8;
       ctx.strokeStyle = r.color;
-      ctx.lineWidth = r.width;
+      ctx.lineWidth = r.width * (1 - u * 0.6);
       ctx.beginPath();
       ctx.arc(r.x, r.y, r.r0 + (r.r1 - r.r0) * u, 0, Math.PI * 2);
       ctx.stroke();
@@ -293,6 +293,13 @@ export class Effects {
       const a = b.life / b.max;
       ctx.globalAlpha = a;
       ctx.strokeStyle = b.color;
+      ctx.lineWidth = b.width * 2.2;
+      ctx.globalAlpha = a * 0.35;
+      ctx.beginPath();
+      ctx.moveTo(b.x1, b.y1);
+      ctx.lineTo(b.x2, b.y2);
+      ctx.stroke();
+      ctx.globalAlpha = a;
       ctx.lineWidth = b.width;
       ctx.beginPath();
       ctx.moveTo(b.x1, b.y1);
@@ -305,7 +312,9 @@ export class Effects {
     for (const z of this.zaps) {
       ctx.globalAlpha = z.life / z.max;
       ctx.strokeStyle = z.heavy ? '#fff36a' : '#bfe8ff';
-      ctx.lineWidth = z.heavy ? 3 : 2;
+      ctx.lineWidth = z.heavy ? 2.2 : 1.4;
+      ctx.shadowColor = z.heavy ? '#ffd23a' : '#6fb8ff';
+      ctx.shadowBlur = 6;
       ctx.beginPath();
       for (let i = 0; i + 3 < z.pts.length; i += 2) {
         const x1 = z.pts[i] as number;
@@ -320,6 +329,7 @@ export class Effects {
       }
       ctx.stroke();
     }
+    ctx.shadowBlur = 0;
     for (const p of this.particles.active) {
       const a = p.life / p.max;
       if (p.glow) {
@@ -329,7 +339,9 @@ export class Effects {
       }
       ctx.globalAlpha = a;
       ctx.fillStyle = p.color;
-      ctx.fillRect(Math.round(p.x - p.size / 2), Math.round(p.y - p.size / 2), p.size, p.size);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, Math.max(0.4, (p.size / 2) * (0.5 + a * 0.5)), 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
@@ -341,9 +353,10 @@ export class Effects {
     for (const f of this.floats.active) {
       const a = Math.min(1, (f.life / f.max) * 2);
       ctx.globalAlpha = a;
-      ctx.font = `bold ${f.size}px "Courier New", monospace`;
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(10,8,20,0.9)';
+      ctx.font = `800 ${f.size + 1}px "Alegreya Sans", "Segoe UI", sans-serif`;
+      ctx.lineWidth = 2.6;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(14,8,6,0.85)';
       ctx.strokeText(f.text, f.x, f.y);
       ctx.fillStyle = f.color;
       ctx.fillText(f.text, f.x, f.y);

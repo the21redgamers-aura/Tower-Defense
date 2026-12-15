@@ -52,20 +52,20 @@ try {
   await page.waitForSelector('#screen-codex.active .cx-detail h2');
   for (const tab of ['Bestiary', 'Bosses', 'Status Effects', 'Mechanics', 'Towers']) await page.click(`#screen-codex >> text=${tab}`);
   await shot(page, '02-codex');
-  await page.click('#screen-codex >> text=◀ Back');
+  await page.click('#screen-codex >> button:has-text("Back")');
   await page.click('text=Astral Skill Tree');
   await page.waitForSelector('#screen-skills.active .st-node');
   await shot(page, '03-skills');
-  await page.click('#screen-skills >> text=◀ Back');
-  await page.click('text=⚙ Settings');
+  await page.click('#screen-skills >> button:has-text("Back")');
+  await page.click('#screen-menu >> text=Settings');
   await page.waitForSelector('#screen-settings.active .set-row');
-  await page.click('#screen-settings >> text=◀ Back');
+  await page.click('#screen-settings >> button:has-text("Back")');
 
   // Campaign -> map 1 -> briefing -> battle
-  await page.click('text=⚔ Campaign');
+  await page.click('#screen-menu >> text=Campaign');
   await page.waitForSelector('#screen-overworld.active .ow-node');
   await shot(page, '04-overworld');
-  await page.click('text=⚔ Begin Battle');
+  await page.click('text=Begin Battle');
   await page.waitForSelector('.modal >> text=To Battle!');
   await page.click('.modal >> text=To Battle!');
   await page.waitForSelector('#screen-game.active canvas');
@@ -131,8 +131,8 @@ try {
   phone.on('pageerror', (e) => errors.push(`phone pageerror: ${e.message}`));
   phone.on('console', (m) => { if (m.type() === 'error') errors.push(`phone console: ${m.text()}`); });
   await phone.goto(URL);
-  await phone.click('text=⚔ Campaign');
-  await phone.click('text=⚔ Begin Battle');
+  await phone.click('#screen-menu >> text=Campaign');
+  await phone.click('text=Begin Battle');
   await phone.click('.modal >> text=To Battle!');
   await phone.waitForSelector('#screen-game.active canvas');
   await phone.waitForTimeout(500);

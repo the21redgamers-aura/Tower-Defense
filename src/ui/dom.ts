@@ -34,7 +34,7 @@ export function clear(el: Element): void {
   while (el.firstChild) el.removeChild(el.firstChild);
 }
 
-export function img(src: string, cls = 'px', alt = ''): HTMLImageElement {
+export function img(src: string, cls = '', alt = ''): HTMLImageElement {
   const i = document.createElement('img');
   i.src = src;
   i.className = cls;

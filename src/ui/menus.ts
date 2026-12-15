@@ -6,18 +6,19 @@ import { MAPS } from '../data/maps';
 import { SKILL_NODES, type SkillBranch } from '../data/skillTree';
 import { TOWERS, buildCost } from '../data/towers';
 import { CHAMPION_COST } from '../engine/constants';
-import { BIOMES } from '../render/tileset';
 import { sprites } from '../render/sprites';
 import { canBuySkill, mapCleared, mapUnlocked, shardsAvailable, shardsEarned } from '../save/schema';
 import { DIFFICULTIES, TOWER_KINDS, type EnemyKind, type MapMode, type TowerKind } from '../types';
 import type { App } from './app';
-import { clear, h, img, stars } from './dom';
+import { clear, h, img } from './dom';
+import { icon, starRow } from './icons';
+import { paintMenuScene, paintWorldMap } from './scenes';
 
 const MODE_LABEL: Record<MapMode, string> = { road: 'Road Defense', open: 'Open Swarm', hybrid: 'Hybrid Siege' };
 
 function topbar(app: App, title: string, extra: (Node | string)[] = []): HTMLElement {
   return h('div', { class: 'topbar' },
-    h('button', { onclick: () => { audio.play('click'); app.back(); } }, '◀ Back'),
+    h('button', { class: 'ghost', onclick: () => { audio.play('click'); app.back(); } }, icon('back'), 'Back'),
     h('h2', null, title),
     h('div', { class: 'spacer' }),
     ...extra,
@@ -25,7 +26,7 @@ function topbar(app: App, title: string, extra: (Node | string)[] = []): HTMLEle
 }
 
 function shardBadge(app: App): HTMLElement {
-  return h('span', { class: 'badge gold', title: 'Astral Shards available / earned' }, `✦ ${shardsAvailable(app.save)} / ${shardsEarned(app.save)} Shards`);
+  return h('span', { class: 'badge shard', title: 'Astral Shards available / earned' }, icon('shard'), `${shardsAvailable(app.save)} / ${shardsEarned(app.save)} Shards`);
 }
 
 // ---------------- main menu ----------------
@@ -33,115 +34,42 @@ function shardBadge(app: App): HTMLElement {
 export function renderMenu(app: App, el: HTMLElement): void {
   clear(el);
   el.classList.add('menu');
-  const starsCanvas = h('canvas', { class: 'stars', width: 400, height: 240 });
-  const ctx = starsCanvas.getContext('2d');
-  if (ctx) {
-    for (let i = 0; i < 160; i++) {
-      const x = (i * 97) % 400;
-      const y = (i * 61 + (i % 7) * 13) % 240;
-      ctx.fillStyle = i % 9 === 0 ? '#ffd23a' : i % 4 === 0 ? '#9fc4ff' : '#ffffff';
-      ctx.globalAlpha = 0.25 + ((i * 37) % 60) / 100;
-      ctx.fillRect(x, y, 1, 1);
-    }
-  }
-  const crown = sprites.crown();
-  const logo = h('img', { class: 'crownlogo px', src: crown.toDataURL(), alt: '' });
+  const scene = h('canvas', { class: 'scene' });
   const go = (fn: () => void) => () => {
     audio.ensure();
     audio.play('click');
     fn();
   };
   el.append(
-    starsCanvas,
+    scene,
     h('div', { class: 'menu-box' },
-      logo,
+      h('img', { class: 'crownlogo', src: sprites.crownIcon(), alt: '' }),
       h('h1', { class: 'title' }, 'Crown of the Astral Keep'),
-      h('div', { class: 'subtitle' }, 'A FANTASY TOWER DEFENSE'),
-      h('button', { class: 'primary', onclick: go(() => { app.overworldEndless = false; app.show('overworld', { returnTo: 'menu' }); }) }, '⚔ Campaign'),
-      h('button', { onclick: go(() => { app.overworldEndless = true; app.show('overworld', { returnTo: 'menu' }); }) }, '∞ Endless Skirmish'),
-      h('button', { onclick: go(() => app.show('skills', { returnTo: 'menu' })) }, '✦ Astral Skill Tree'),
-      h('button', { onclick: go(() => app.show('codex', { returnTo: 'menu' })) }, '📖 Codex & Bestiary'),
-      h('button', { onclick: go(() => app.show('settings', { returnTo: 'menu' })) }, '⚙ Settings'),
+      h('div', { class: 'subtitle' }, 'Hold the last light of Eldoria'),
+      h('div', { class: 'menu-buttons' },
+        h('button', { class: 'primary big', onclick: go(() => { app.overworldEndless = false; app.show('overworld', { returnTo: 'menu' }); }) }, icon('swords'), 'Campaign'),
+        h('button', { class: 'big', onclick: go(() => { app.overworldEndless = true; app.show('overworld', { returnTo: 'menu' }); }) }, icon('infinity'), 'Endless Skirmish'),
+        h('button', { class: 'big', onclick: go(() => app.show('skills', { returnTo: 'menu' })) }, icon('shard'), 'Astral Skill Tree'),
+        h('button', { class: 'big', onclick: go(() => app.show('codex', { returnTo: 'menu' })) }, icon('book'), 'Codex & Bestiary'),
+        h('button', { class: 'big', onclick: go(() => app.show('settings', { returnTo: 'menu' })) }, icon('gear'), 'Settings'),
+      ),
     ),
-    h('div', { class: 'footer-note' }, 'Every sprite and sound is generated procedurally at runtime.'),
   );
+  // Paint once laid out, and again when the window changes size.
+  const paint = (): void => {
+    if (scene.isConnected && scene.clientWidth > 0) paintMenuScene(scene);
+  };
+  requestAnimationFrame(paint);
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(paint).observe(scene);
 }
 
 // ---------------- overworld ----------------
 
-function drawOverworld(canvas: HTMLCanvasElement, app: App): void {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  const W = canvas.width;
-  const H = canvas.height;
-  ctx.imageSmoothingEnabled = false;
-  ctx.fillStyle = '#0d1430';
-  ctx.fillRect(0, 0, W, H);
-  for (let i = 0; i < 120; i++) {
-    ctx.fillStyle = i % 5 ? '#2a3a70' : '#5a6aa0';
-    ctx.fillRect((i * 131) % W, (i * 71) % H, 1, 1);
-  }
-  // continent: overlapping blobs
-  const pts = MAPS.map((m) => ({ x: m.overworld[0] * W, y: m.overworld[1] * H, m }));
-  ctx.fillStyle = '#3a3226';
-  for (const p of pts) {
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 70, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.fillStyle = '#5a4c38';
-  for (const p of pts) {
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 62, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  for (const p of pts) {
-    const pal = BIOMES[p.m.biome];
-    ctx.fillStyle = pal.grass;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 46, 0, Math.PI * 2);
-    ctx.fill();
-    for (let i = 0; i < 40; i++) {
-      const a = i * 2.4;
-      const r = (i * 7) % 44;
-      ctx.fillStyle = pal.grassDots[i % pal.grassDots.length] as string;
-      ctx.fillRect(Math.round(p.x + Math.cos(a) * r), Math.round(p.y + Math.sin(a) * r), 3, 3);
-    }
-  }
-  // marching routes
-  ctx.setLineDash([6, 6]);
-  ctx.lineWidth = 3;
-  for (let i = 0; i + 1 < pts.length; i++) {
-    const a = pts[i];
-    const b = pts[i + 1];
-    if (!a || !b) continue;
-    ctx.strokeStyle = mapCleared(app.save, i) ? '#ffd23a' : '#8a7a5a';
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.quadraticCurveTo((a.x + b.x) / 2, Math.min(a.y, b.y) - 30, b.x, b.y);
-    ctx.stroke();
-  }
-  ctx.setLineDash([]);
-  // Shadow Veil in the far northeast
-  const g = ctx.createRadialGradient(W, 0, 10, W, 0, 260);
-  g.addColorStop(0, '#5a1a6acc');
-  g.addColorStop(1, '#5a1a6a00');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, W, H);
-  const keep = sprites.keep();
-  ctx.drawImage(keep, 20, H - 90, keep.width * 2, keep.height * 2);
-  ctx.font = 'bold 14px "Courier New", monospace';
-  ctx.fillStyle = '#ffd23a';
-  ctx.fillText('ELDORIA', 18, 24);
-  ctx.fillStyle = '#d0a0ff';
-  ctx.fillText('THE SHADOW VEIL', W - 160, 22);
-}
-
 export function renderOverworld(app: App, el: HTMLElement): void {
   clear(el);
   const endless = app.overworldEndless;
-  const canvas = h('canvas', { width: 704, height: 416 });
-  drawOverworld(canvas, app);
+  const canvas = h('canvas', { width: 1408, height: 832 });
+  paintWorldMap(canvas, (id) => mapCleared(app.save, id));
   const mapBox = h('div', { class: 'ow-map' }, canvas);
   const side = h('div', { class: 'ow-side panel' });
   const nodes: HTMLButtonElement[] = [];
@@ -158,7 +86,7 @@ export function renderOverworld(app: App, el: HTMLElement): void {
       class: `ow-node${unlocked ? '' : ' locked'}${cleared ? ' cleared' : ''}`,
       style: `left:${m.overworld[0] * 100}%;top:${m.overworld[1] * 100}%`,
       onclick: () => { audio.play('click'); select(m.id); },
-    }, `${m.id + 1}. ${m.name} ${cleared ? stars(best) : unlocked ? '' : '🔒'}`);
+    }, h('span', { class: 'pin' }, String(m.id + 1)), h('span', { class: 'nm' }, m.name), cleared ? starRow(best) : unlocked ? null : icon('lock'));
     nodes.push(b);
     mapBox.append(b);
   });
@@ -175,7 +103,7 @@ export function renderOverworld(app: App, el: HTMLElement): void {
       h('div', { class: 'row' },
         h('span', { class: `badge ${m.mode}` }, MODE_LABEL[m.mode]),
         h('span', { class: 'badge' }, m.badge),
-        h('span', { class: 'badge' }, endless ? '∞ waves' : `${m.waves} waves`),
+        h('span', { class: 'badge' }, endless ? 'Endless waves' : `${m.waves} waves`),
       ),
       h('div', { class: 'muted', style: 'font-size:12px' }, `Endless best: wave ${prog?.endlessBest ?? 0}`),
     );
@@ -189,28 +117,28 @@ export function renderOverworld(app: App, el: HTMLElement): void {
         class: app.selectedDiff === d ? 'active' : '',
         title: DIFFICULTY[d].blurb,
         onclick: () => { app.selectedDiff = d; audio.play('click'); renderSide(); },
-      }, DIFFICULTY[d].name, h('span', { class: 'st' }, stars(prog?.stars[d] ?? 0)));
+      }, DIFFICULTY[d].name, starRow(prog?.stars[d] ?? 0));
       diffRow.append(btn);
     }
     side.append(diffRow, h('div', { class: 'muted', style: 'font-size:12px' }, DIFFICULTY[app.selectedDiff].blurb));
     const canEndless = endless || mapCleared(app.save, m.id) || app.save.settings.sandbox;
     if (!endless) {
-      side.append(h('button', { class: 'primary', onclick: () => beginBattle(app, m.id, false) }, '⚔ Begin Battle'));
+      side.append(h('button', { class: 'primary', onclick: () => beginBattle(app, m.id, false) }, icon('swords'), 'Begin Battle'));
     }
     side.append(h('button', {
       class: endless ? 'primary' : '',
       disabled: !canEndless,
       title: canEndless ? 'Endless Freeplay' : 'Clear this map to unlock Endless',
       onclick: () => beginBattle(app, m.id, true),
-    }, endless ? '∞ Start Endless Skirmish' : canEndless ? '∞ Endless Freeplay' : '∞ Endless (clear to unlock)'));
+    }, icon('infinity'), endless ? 'Start Endless Skirmish' : canEndless ? 'Endless Freeplay' : 'Endless (clear to unlock)'));
     side.append(h('p', { class: 'muted', style: 'font-size:12px;line-height:1.4' }, m.briefing));
   };
 
   el.append(
     topbar(app, endless ? 'Endless Skirmish' : 'Campaign: Eldoria', [
       shardBadge(app),
-      h('button', { onclick: () => app.show('skills', { returnTo: 'overworld' }) }, '✦ Skill Tree'),
-      h('button', { onclick: () => app.show('codex', { returnTo: 'overworld' }) }, '📖 Codex'),
+      h('button', { onclick: () => app.show('skills', { returnTo: 'overworld' }) }, icon('shard'), 'Skill Tree'),
+      h('button', { onclick: () => app.show('codex', { returnTo: 'overworld' }) }, icon('book'), 'Codex'),
     ]),
     h('div', { class: 'ow-body' }, h('div', { class: 'ow-mapwrap' }, mapBox), side),
   );
@@ -275,9 +203,9 @@ export function renderSkills(app: App, el: HTMLElement): void {
           renderSkills(app, el);
         },
       },
-      h('span', { class: 'nm' }, `${owned ? '✔ ' : ''}${n.name}`),
+      h('span', { class: 'nm' }, owned ? icon('check') : null, n.name),
       h('span', null, n.desc),
-      h('span', { class: owned ? 'good' : 'gold' }, owned ? 'Owned' : `✦ ${n.cost}`),
+      h('span', { class: owned ? 'good cost' : 'gold cost' }, owned ? 'Owned' : icon('shard'), owned ? null : String(n.cost)),
       !owned && !chk.ok ? h('span', { class: 'req' }, chk.reason) : null);
       col.append(btn);
     }
@@ -295,7 +223,7 @@ export function renderSkills(app: App, el: HTMLElement): void {
           audio.play('sell');
           renderSkills(app, el);
         },
-      }, '↺ Free Respec'),
+      }, icon('refresh'), 'Free Respec'),
     ].filter((x): x is HTMLElement => x !== null)),
     h('div', { class: 'muted', style: 'padding:6px 12px;font-size:12px' }, 'Earn Astral Shards from Campaign stars (1x / 2x / 3x by difficulty) and every 10 waves of your Endless personal best. Respec is always free.'),
     body,
@@ -326,10 +254,10 @@ export function renderCodex(app: App, el: HTMLElement): void {
   } else if (codexTab === 'status') {
     for (const s of STATUS_INFO) entries.push({ id: s.id, name: s.name, icon: sprites.statusIcon(s.icon), show: () => {
       clear(detail);
-      detail.append(img(sprites.statusIcon(s.icon), 'cx-portrait px'), h('h2', null, s.name), h('p', null, s.desc), h('p', { class: 'muted' }, s.detail));
+      detail.append(img(sprites.statusIcon(s.icon), 'cx-portrait'), h('h2', null, s.name), h('p', null, s.desc), h('p', { class: 'muted' }, s.detail));
     } });
   } else {
-    for (const m of MECHANICS) entries.push({ id: m.name, name: m.name, icon: sprites.crown().toDataURL(), show: () => {
+    for (const m of MECHANICS) entries.push({ id: m.name, name: m.name, icon: sprites.crownIcon(), show: () => {
       clear(detail);
       detail.append(h('h2', null, m.name), h('p', { style: 'line-height:1.6' }, m.text));
     } });
@@ -351,7 +279,7 @@ function towerDetail(d: HTMLElement, k: TowerKind): void {
   const def = TOWERS[k];
   const st = def.base;
   d.append(
-    img(sprites.towerIcon(k, def.family === 'linear' ? 5 : 1, def.family === 'dual' ? 4 : 0, def.family === 'dual' ? 2 : 0), 'cx-portrait px'),
+    img(sprites.towerIcon(k, def.family === 'linear' ? 5 : 1, def.family === 'dual' ? 4 : 0, def.family === 'dual' ? 2 : 0), 'cx-portrait'),
     h('h2', null, def.name),
     h('div', { class: 'gold' }, def.role),
     h('p', null, def.desc),
@@ -382,7 +310,7 @@ function enemyDetail(d: HTMLElement, k: EnemyKind): void {
   clear(d);
   const e = ENEMIES[k];
   d.append(
-    img(sprites.enemyIcon(k), 'cx-portrait px'),
+    img(sprites.enemyIcon(k), 'cx-portrait'),
     h('h2', null, e.name),
     h('p', null, e.desc),
     h('table', null,
@@ -455,7 +383,7 @@ export function renderSettings(app: App, el: HTMLElement): void {
           audio.play('defeat');
           renderSettings(app, el);
         }),
-      }, '⚠ Reset Progress'),
+      }, icon('warning'), 'Reset Progress'),
     ),
   );
 }

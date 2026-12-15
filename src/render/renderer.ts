@@ -1,14 +1,15 @@
 import { TOWERS } from '../data/towers';
-import { COLS, ROWS, TILE, WORLD_H, WORLD_W } from '../engine/constants';
+import { COLS, TILE, WORLD_H, WORLD_W } from '../engine/constants';
+import type { Grid } from '../engine/grid';
 import type { Blocker, Enemy, Projectile, Tower, Zone } from '../engine/entities';
 import { bestNeighbor } from '../engine/flowfield';
 import { towerRange } from '../engine/towers';
 import type { World } from '../engine/world';
-import type { TowerKind, Vec } from '../types';
+import type { Biome, TowerKind, Vec } from '../types';
 import { Effects } from './effects';
-import { ENEMY_ART } from './enemyArt';
+import { drawSprite, softShadow, type Sprite } from './paint';
 import { sprites } from './sprites';
-import { ART_TILE, BIOMES, animatedTiles, bakeTerrain, type AnimatedTile, type BiomePalette } from './tileset';
+import { BIOMES, animatedTiles, bakeTerrain, type AnimatedTile, type BiomePalette } from './tileset';
 
 export interface Ghost {
   kind: TowerKind;
@@ -27,20 +28,33 @@ export interface ViewState {
 
 interface Drawable {
   y: number;
-  kind: 0 | 1 | 2;
-  ref: Tower | Enemy | Blocker;
+  kind: 0 | 1 | 2 | 3;
+  ref: Tower | Enemy | Blocker | null;
 }
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+const TAU = Math.PI * 2;
+export const UI_FONT = '"Alegreya Sans", "Segoe UI", sans-serif';
+export const TITLE_FONT = 'Cinzel, Georgia, serif';
 
-/** Canvas renderer: DPR-aware, integer-scaled when possible, pixel-crisp. */
+/** Ground point of a tower inside its tile. */
+const towerGround = (t: { ty: number }): number => t.ty * TILE + TILE - 7;
+
+/** Canvas renderer: DPR-aware, smoothly scaled, painted sprites with soft lighting. */
+/** Enemies are drawn a little larger than their hit radius so they read clearly next to towers. */
+const enemyScale = (e: Enemy): number => (e.boss ? 1.1 : 1.3) * (e.elite ? 1.15 : 1);
+
 export class Renderer {
   readonly ctx: CanvasRenderingContext2D;
   readonly effects = new Effects();
   scale = 1;
   private terrain: HTMLCanvasElement | null = null;
+  private terrainK = 0;
+  private grid: Grid | null = null;
+  private biome: Biome = 'meadow';
   private anim: AnimatedTile[] = [];
   private pal: BiomePalette = BIOMES.meadow;
+  private keepPos: Vec | null = null;
   private wispPaths: Vec[][] = [];
   private wispVersion = -1;
   private time = 0;
@@ -53,24 +67,38 @@ export class Renderer {
   }
 
   setWorld(w: World): void {
-    this.terrain = bakeTerrain(w.grid, w.map.biome);
+    this.grid = w.grid;
+    this.biome = w.map.biome;
+    this.terrain = null;
+    this.terrainK = 0;
     this.anim = animatedTiles(w.grid);
     this.pal = BIOMES[w.map.biome];
+    const [kx, ky] = w.map.keep;
+    this.keepPos = { x: (kx + 1) * TILE, y: (ky + 2) * TILE - 6 };
     this.wispVersion = -1;
     this.effects.clear();
+    this.ensureTerrain();
   }
 
-  /** Fits the canvas into a CSS box, preferring integer device-pixel scales. */
+  private ensureTerrain(): void {
+    if (!this.grid) return;
+    const K = this.scale > 2.4 ? 3 : 2;
+    if (this.terrain && this.terrainK >= K) return;
+    this.terrain = bakeTerrain(this.grid, this.biome, K);
+    this.terrainK = K;
+  }
+
+  /** Fits the canvas into a CSS box at full device resolution. */
   resize(cssW: number, cssH: number): void {
     const dpr = Math.max(1, Math.min(3, globalThis.devicePixelRatio || 1));
     const fit = Math.max(0.1, Math.min(cssW / WORLD_W, cssH / WORLD_H));
-    let s = fit * dpr;
-    if (s >= 2) s = Math.floor(s);
+    const s = fit * dpr;
     this.scale = s;
     this.canvas.width = Math.round(WORLD_W * s);
     this.canvas.height = Math.round(WORLD_H * s);
-    this.canvas.style.width = `${this.canvas.width / dpr}px`;
-    this.canvas.style.height = `${this.canvas.height / dpr}px`;
+    this.canvas.style.width = `${Math.round(WORLD_W * fit)}px`;
+    this.canvas.style.height = `${Math.round(WORLD_H * fit)}px`;
+    this.ensureTerrain();
   }
 
   /** Maps a pointer event to world pixels. */
@@ -109,15 +137,16 @@ export class Renderer {
     this.effects.update(dt);
     const ctx = this.ctx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = '#0b0a12';
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.fillStyle = '#0b0a10';
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     const sh = this.effects.shake;
     const ox = sh > 0 ? (Math.random() - 0.5) * sh : 0;
     const oy = sh > 0 ? (Math.random() - 0.5) * sh : 0;
     ctx.setTransform(this.scale, 0, 0, this.scale, ox * this.scale, oy * this.scale);
 
-    if (this.terrain) ctx.drawImage(this.terrain, 0, 0, COLS * ART_TILE, ROWS * ART_TILE, 0, 0, WORLD_W, WORLD_H);
+    if (this.terrain) ctx.drawImage(this.terrain, 0, 0, WORLD_W, WORLD_H);
     this.drawAnimatedTiles(ctx);
     if (view.showWisps) {
       if (this.wispVersion !== w.fieldVersion) this.rebuildWisps(w);
@@ -126,29 +155,37 @@ export class Renderer {
     for (const z of w.zones.active) if (z.active) this.drawZone(ctx, z);
 
     const ringTower = view.selected ?? view.hoverTower;
-    if (ringTower && !ringTower.sold) this.drawRange(ctx, ringTower.x, ringTower.y, towerRange(w, ringTower), '#ffffff');
-    if (view.ghost) this.drawGhost(ctx, w, view.ghost);
+    if (ringTower && !ringTower.sold) this.drawRange(ctx, ringTower.x, ringTower.y, towerRange(w, ringTower), true);
+    if (view.selected && !view.selected.sold) this.drawSelection(ctx, view.selected);
+    if (view.ghost) this.drawGhostBase(ctx, w, view.ghost);
 
-    // y-sorted entities
+    // y-sorted world
     const list = this.drawables;
     list.length = 0;
-    for (const t of w.towers) list.push({ y: t.y + 12, kind: 0, ref: t });
-    for (const e of w.enemies) if (e.alive && !e.flying) list.push({ y: lerp(e.py, e.y, alpha), kind: 1, ref: e });
-    for (const b of w.blockers) if (b.alive) list.push({ y: b.y, kind: 2, ref: b });
+    for (const t of w.towers) list.push({ y: towerGround(t), kind: 0, ref: t });
+    for (const e of w.enemies) if (e.alive && !e.flying) list.push({ y: lerp(e.py, e.y, alpha) + e.radius * 0.7, kind: 1, ref: e });
+    for (const b of w.blockers) if (b.alive) list.push({ y: b.y + 4, kind: 2, ref: b });
+    if (this.keepPos) list.push({ y: this.keepPos.y, kind: 3, ref: null });
     list.sort((a, b) => a.y - b.y);
     for (const d of list) {
-      if (d.kind === 0) this.drawTower(ctx, w, d.ref as Tower, d.ref === view.selected);
+      if (d.kind === 0) this.drawTower(ctx, w, d.ref as Tower);
       else if (d.kind === 1) this.drawEnemy(ctx, d.ref as Enemy, alpha);
-      else this.drawBlocker(ctx, d.ref as Blocker);
+      else if (d.kind === 2) this.drawBlocker(ctx, d.ref as Blocker);
+      else this.drawKeep(ctx);
     }
+    if (view.ghost) this.drawGhostTower(ctx, view.ghost);
     for (const e of w.enemies) if (e.alive && e.flying) this.drawEnemy(ctx, e, alpha);
     for (const p of w.projectiles.active) if (p.active) this.drawProjectile(ctx, p, alpha);
 
     this.effects.drawWorld(ctx);
     this.drawLighting(ctx, w);
+    for (const e of w.enemies) if (e.alive) this.drawEnemyUi(ctx, e, alpha);
+    if (view.ghost && !view.ghost.ok && view.ghost.reason) this.drawGhostReason(ctx, view.ghost);
     this.effects.drawText(ctx);
     this.effects.drawFlash(ctx);
   }
+
+  // ---------- terrain animation ----------
 
   private drawAnimatedTiles(ctx: CanvasRenderingContext2D): void {
     const t = this.time;
@@ -156,43 +193,55 @@ export class Renderer {
       const x = a.x * TILE;
       const y = a.y * TILE;
       if (a.kind === 'water') {
-        const f = Math.floor(t * 3 + a.x + a.y) % 4;
-        ctx.fillStyle = this.pal.waterLight;
-        ctx.globalAlpha = 0.45;
-        ctx.fillRect(x + 4 + f * 4, y + 8 + ((a.x + f) % 3) * 6, 8, 2);
-        ctx.fillRect(x + 18 - f * 2, y + 20 - (f % 2) * 6, 6, 2);
-        ctx.globalAlpha = 1;
-      } else if (a.kind === 'lava') {
-        const p = 0.5 + 0.5 * Math.sin(t * 2 + a.x * 1.7 + a.y);
-        ctx.globalAlpha = 0.35 + p * 0.45;
-        ctx.fillStyle = this.pal.lava;
-        ctx.fillRect(x + 4, y + 6, 10, 2);
-        ctx.fillRect(x + 16, y + 18, 12, 2);
-        ctx.fillRect(x + 8, y + 26, 6, 2);
+        ctx.strokeStyle = '#e8fbff';
+        ctx.lineWidth = 0.8;
+        for (let i = 0; i < 2; i++) {
+          const ph = t * 0.6 + a.x * 1.7 + a.y * 2.3 + i * 3.1;
+          const px = x + 6 + (Math.sin(ph) * 0.5 + 0.5) * 20;
+          const py = y + 8 + i * 12 + Math.sin(ph * 1.3) * 2;
+          ctx.globalAlpha = 0.12 + 0.14 * (Math.sin(ph * 2) * 0.5 + 0.5);
+          ctx.beginPath();
+          ctx.moveTo(px - 4, py);
+          ctx.quadraticCurveTo(px, py - 1.5, px + 4, py);
+          ctx.stroke();
+        }
         ctx.globalAlpha = 1;
       } else if (a.kind === 'portal') {
         const cx = x + TILE / 2;
         const cy = y + TILE / 2;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.globalCompositeOperation = 'lighter';
         for (let i = 0; i < 3; i++) {
-          ctx.strokeStyle = i === 1 ? '#c070ff' : '#7a30c0';
-          ctx.lineWidth = 2;
+          ctx.rotate(t * (0.8 + i * 0.5));
+          const g = ctx.createLinearGradient(-12, 0, 12, 0);
+          g.addColorStop(0, 'rgba(176,80,255,0)');
+          g.addColorStop(1, 'rgba(210,150,255,0.8)');
+          ctx.strokeStyle = g;
+          ctx.lineWidth = 1.6;
           ctx.beginPath();
-          const ang = t * (2 + i) + i * 2;
-          ctx.arc(cx, cy, 6 + i * 4, ang, ang + Math.PI * 1.2);
+          ctx.arc(0, 0, 5 + i * 3.5, 0, Math.PI * 1.3);
           ctx.stroke();
         }
+        ctx.restore();
       } else if (a.kind === 'fountain') {
-        const f = Math.floor(t * 6) % 3;
-        ctx.fillStyle = '#d8f4ff';
-        ctx.fillRect(x + 8 + f * 2, y + 6 - f, 2, 2);
-        ctx.fillRect(x + 20 - f * 2, y + 8 - f, 2, 2);
+        ctx.fillStyle = 'rgba(220,248,255,0.8)';
+        for (let i = 0; i < 2; i++) {
+          const ph = (t * 1.4 + i * 0.5 + a.x) % 1;
+          const dir = (a.x + a.y + i) % 2 ? 1 : -1;
+          ctx.globalAlpha = 1 - ph;
+          ctx.beginPath();
+          ctx.arc(x + (a.x % 2 ? 0 : TILE) + dir * ph * 8, y + (a.y % 2 ? 0 : TILE) - 10 + ph * ph * 14 - ph * 8, 0.9, 0, TAU);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
       }
     }
   }
 
   private drawWisps(ctx: CanvasRenderingContext2D): void {
     ctx.globalCompositeOperation = 'lighter';
-    const glow = sprites.glow('#b48cff');
+    const glow = sprites.glow('#c8a8ff');
     for (const path of this.wispPaths) {
       if (path.length < 2) continue;
       let total = 0;
@@ -202,9 +251,9 @@ export class Renderer {
         seg.push(total);
       }
       if (total <= 0) continue;
-      const count = Math.max(2, Math.floor(total / 90));
+      const count = Math.max(2, Math.floor(total / 70));
       for (let k = 0; k < count; k++) {
-        const d = (this.time * 70 + (k * total) / count) % total;
+        const d = (this.time * 60 + (k * total) / count) % total;
         let i = 1;
         while (i < seg.length - 1 && (seg[i] as number) < d) i++;
         const a = path[i - 1] as Vec;
@@ -213,8 +262,11 @@ export class Renderer {
         const u = (d - (seg[i - 1] as number)) / span;
         const x = a.x + (b.x - a.x) * u;
         const y = a.y + (b.y - a.y) * u;
-        ctx.globalAlpha = 0.55;
-        ctx.drawImage(glow, x - 8, y - 8, 16, 16);
+        const pulse = 0.5 + 0.5 * Math.sin(this.time * 3 + k * 1.7);
+        ctx.globalAlpha = 0.18 + 0.12 * pulse;
+        ctx.drawImage(glow, x - 6, y - 6, 12, 12);
+        ctx.globalAlpha = 0.35 + 0.25 * pulse;
+        ctx.drawImage(glow, x - 1.5, y - 1.5, 3, 3);
       }
     }
     ctx.globalAlpha = 1;
@@ -223,136 +275,150 @@ export class Renderer {
 
   private drawZone(ctx: CanvasRenderingContext2D, z: Zone): void {
     const fade = Math.min(1, (z.dur - z.t) * 2);
-    if (z.kind === 'fire') {
-      ctx.globalAlpha = 0.28 * fade;
-      ctx.fillStyle = '#ff5a1a';
-      ctx.beginPath();
-      ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = fade;
-      for (let i = 0; i < 6; i++) {
-        const a = i + this.time * 3;
-        ctx.fillStyle = i % 2 ? '#ffd23a' : '#ff7a1a';
-        ctx.fillRect(z.x + Math.cos(a) * z.r * 0.6, z.y + Math.sin(a * 1.3) * z.r * 0.5 - (this.time * 20 + i * 5) % 8, 2, 2);
-      }
-    } else {
-      ctx.globalAlpha = 0.3 * fade;
-      ctx.fillStyle = '#7ad04a';
-      ctx.beginPath();
-      ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 0.6 * fade;
-      ctx.fillStyle = '#c8ff8a';
-      for (let i = 0; i < 5; i++) {
-        const a = i * 1.3 + this.time;
-        ctx.fillRect(z.x + Math.cos(a) * z.r * 0.5, z.y + Math.sin(a) * z.r * 0.4, 2, 2);
-      }
+    const fire = z.kind === 'fire';
+    const g = ctx.createRadialGradient(z.x, z.y, 0, z.x, z.y, z.r);
+    g.addColorStop(0, fire ? 'rgba(255,120,30,0.45)' : 'rgba(150,220,80,0.4)');
+    g.addColorStop(0.7, fire ? 'rgba(200,50,10,0.25)' : 'rgba(90,160,50,0.22)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(z.x, z.y, z.r, 0, TAU);
+    ctx.fill();
+    ctx.globalCompositeOperation = 'lighter';
+    const glow = sprites.glow(fire ? '#ffa040' : '#c8ff8a');
+    for (let i = 0; i < 6; i++) {
+      const a = i * 1.7 + this.time * (fire ? 1.5 : 0.6);
+      const rise = fire ? (this.time * 14 + i * 5) % 10 : Math.sin(this.time + i) * 2;
+      const px = z.x + Math.cos(a) * z.r * 0.55;
+      const py = z.y + Math.sin(a * 1.3) * z.r * 0.4 - rise;
+      ctx.globalAlpha = Math.max(0, fade * (fire ? 0.8 - rise / 14 : 0.5));
+      ctx.drawImage(glow, px - 4, py - 4, 8, 8);
     }
+    ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;
   }
 
-  private drawRange(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string): void {
-    ctx.globalAlpha = 0.1;
-    ctx.fillStyle = color;
+  private drawRange(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, ok: boolean): void {
+    const g = ctx.createRadialGradient(x, y, r * 0.55, x, y, r);
+    g.addColorStop(0, ok ? 'rgba(255,240,200,0)' : 'rgba(255,80,90,0)');
+    g.addColorStop(1, ok ? 'rgba(255,240,200,0.16)' : 'rgba(255,80,90,0.2)');
+    ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.arc(x, y, r, 0, TAU);
     ctx.fill();
-    ctx.globalAlpha = 0.6;
-    ctx.strokeStyle = color;
+    ctx.strokeStyle = ok ? 'rgba(255,236,180,0.75)' : 'rgba(255,110,120,0.8)';
     ctx.lineWidth = 1;
-    ctx.setLineDash([4, 4]);
-    ctx.lineDashOffset = -this.time * 10;
+    ctx.setLineDash([6, 5]);
+    ctx.lineDashOffset = -this.time * 8;
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.globalAlpha = 1;
   }
 
-  private drawGhost(ctx: CanvasRenderingContext2D, w: World, g: Ghost): void {
+  private drawSelection(ctx: CanvasRenderingContext2D, t: Tower): void {
+    const gy = towerGround(t);
+    const pulse = 0.6 + 0.4 * Math.sin(this.time * 4);
+    ctx.strokeStyle = `rgba(255,220,120,${0.55 + pulse * 0.35})`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(t.x, gy, 17, 7, 0, 0, TAU);
+    ctx.stroke();
+  }
+
+  private drawGhostBase(ctx: CanvasRenderingContext2D, w: World, g: Ghost): void {
     const x = g.tx * TILE;
     const y = g.ty * TILE;
-    ctx.globalAlpha = 0.35;
-    ctx.fillStyle = g.ok ? '#40ff70' : '#ff3040';
-    ctx.fillRect(x, y, TILE, TILE);
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = g.ok ? '#80ffa0' : '#ff6070';
+    ctx.fillStyle = g.ok ? 'rgba(120,255,150,0.22)' : 'rgba(255,70,80,0.28)';
+    ctx.strokeStyle = g.ok ? 'rgba(160,255,180,0.85)' : 'rgba(255,120,130,0.9)';
     ctx.lineWidth = 1;
-    ctx.strokeRect(x + 0.5, y + 0.5, TILE - 1, TILE - 1);
+    ctx.beginPath();
+    ctx.roundRect(x + 1.5, y + 1.5, TILE - 3, TILE - 3, 5);
+    ctx.fill();
+    ctx.stroke();
     const def = TOWERS[g.kind];
     const high = w.grid.inBounds(g.tx, g.ty) && w.grid.kind(g.tx, g.ty) === 'high';
     const range = def.base.range * w.mods.range * (high ? 1.15 : 1);
-    this.drawRange(ctx, x + TILE / 2, y + TILE / 2, range, g.ok ? '#ffffff' : '#ff6070');
-    const spr = sprites.tower(g.kind, 1, 0, 0);
-    ctx.globalAlpha = 0.6;
-    ctx.drawImage(spr, x + TILE / 2 - spr.width, y + TILE - spr.height * 2 + 2, spr.width * 2, spr.height * 2);
-    ctx.globalAlpha = 1;
-    if (!g.ok && g.reason) {
-      ctx.font = 'bold 9px "Courier New", monospace';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'bottom';
-      const tx = Math.min(WORLD_W - 70, Math.max(70, x + TILE / 2));
-      const ty = Math.max(14, y - 34);
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#120810';
-      ctx.strokeText(g.reason, tx, ty);
-      ctx.fillStyle = '#ff7080';
-      ctx.fillText(g.reason, tx, ty);
-    }
+    this.drawRange(ctx, x + TILE / 2, y + TILE / 2, range, g.ok);
   }
 
-  private drawTower(ctx: CanvasRenderingContext2D, w: World, t: Tower, selected: boolean): void {
-    const spr = sprites.tower(t.kind, t.tier, t.pathA, t.pathB);
-    const sw = spr.width * 2;
-    const sh = spr.height * 2;
-    const bx = t.x - sw / 2;
-    const by = t.ty * TILE + TILE - sh + 2 + (t.fireAnim > 0 ? 1 : 0);
-    ctx.globalAlpha = 0.3;
-    ctx.fillStyle = '#000000';
-    ctx.beginPath();
-    ctx.ellipse(t.x, t.ty * TILE + TILE - 4, 15, 5, 0, 0, Math.PI * 2);
-    ctx.fill();
+  private drawGhostTower(ctx: CanvasRenderingContext2D, g: Ghost): void {
+    ctx.globalAlpha = g.ok ? 0.72 : 0.45;
+    drawSprite(ctx, sprites.tower(g.kind, 1, 0, 0), g.tx * TILE + TILE / 2, g.ty * TILE + TILE - 7);
     ctx.globalAlpha = 1;
+  }
+
+  private drawGhostReason(ctx: CanvasRenderingContext2D, g: Ghost): void {
+    ctx.font = `700 10px ${UI_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(g.reason).width + 14;
+    const tx = Math.min(WORLD_W - tw / 2 - 4, Math.max(tw / 2 + 4, g.tx * TILE + TILE / 2));
+    const ty = Math.max(12, g.ty * TILE - 46);
+    ctx.fillStyle = 'rgba(28,10,14,0.88)';
+    ctx.strokeStyle = 'rgba(255,110,120,0.7)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.roundRect(tx - tw / 2, ty - 8, tw, 16, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffc8cc';
+    ctx.fillText(g.reason, tx, ty + 0.5);
+  }
+
+  // ---------- entities ----------
+
+  private drawKeep(ctx: CanvasRenderingContext2D): void {
+    const k = this.keepPos;
+    if (!k) return;
+    drawSprite(ctx, sprites.keep(), k.x, k.y);
+  }
+
+  private drawTower(ctx: CanvasRenderingContext2D, w: World, t: Tower): void {
+    const spr = sprites.tower(t.kind, t.tier, t.pathA, t.pathB);
+    const gy = towerGround(t);
+    const recoil = t.fireAnim > 0 ? 0.8 : 0;
     if (t.champion) {
       const pulse = 0.5 + 0.5 * Math.sin(this.time * 3);
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.35 + pulse * 0.25;
-      const g = sprites.glow('#ffd23a');
-      ctx.drawImage(g, t.x - 34, t.y - 30, 68, 68);
+      ctx.globalAlpha = 0.25 + pulse * 0.2;
+      ctx.drawImage(sprites.glow('#ffd86a'), t.x - 36, gy - 50, 72, 72);
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
     }
-    if (selected) {
-      ctx.strokeStyle = '#ffe98a';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(t.tx * TILE + 0.5, t.ty * TILE + 0.5, TILE - 1, TILE - 1);
-    }
-    ctx.drawImage(spr, bx, by, sw, sh);
+    drawSprite(ctx, spr, t.x, gy + recoil);
     if (t.stunT > 0) {
-      ctx.globalAlpha = 0.45;
-      ctx.fillStyle = '#8a90a0';
-      ctx.fillRect(bx + 4, by + 4, sw - 8, sh - 8);
+      ctx.globalAlpha = 0.4;
+      ctx.fillStyle = '#6a7080';
+      ctx.beginPath();
+      ctx.ellipse(t.x, gy - 24, 16, 30, 0, 0, TAU);
+      ctx.fill();
       ctx.globalAlpha = 1;
       const stun = sprites.status('stun');
       if (stun) {
         const a = this.time * 5;
-        ctx.drawImage(stun, t.x + Math.cos(a) * 10 - 4, by + 2 + Math.sin(a) * 3, 8, 8);
+        drawSprite(ctx, stun, t.x + Math.cos(a) * 10, gy - 58 + Math.sin(a) * 3, 0.9);
       }
     }
     if (t.champion) {
-      const crown = sprites.crown();
-      const bob = Math.sin(this.time * 4) * 1.5;
-      ctx.drawImage(crown, t.x - crown.width, by - 12 + bob, crown.width * 2, crown.height * 2);
-      ctx.font = 'bold 8px "Courier New", monospace';
+      const bob = Math.sin(this.time * 3) * 1.5;
+      const top = gy - 70 + bob;
+      drawSprite(ctx, sprites.crown(), t.x, top, 0.7);
+      ctx.font = `800 9px ${UI_FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#1a1206';
-      ctx.strokeText(String(t.champion.level), t.x + 16, by - 4);
-      ctx.fillStyle = '#ffe98a';
-      ctx.fillText(String(t.champion.level), t.x + 16, by - 4);
+      ctx.fillStyle = 'rgba(30,20,6,0.9)';
+      ctx.beginPath();
+      ctx.arc(t.x + 12, top - 4, 5, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#ffe08a';
+      ctx.fillText(String(t.champion.level), t.x + 12, top - 3.5);
     }
     if (t.haste > 1 || w.elixirT > 0) {
-      ctx.fillStyle = '#3affc8';
-      ctx.fillRect(t.x - 14, t.ty * TILE + TILE - 4, 3, 3);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.5 + 0.3 * Math.sin(this.time * 5 + t.id);
+      ctx.drawImage(sprites.glow('#3affc8'), t.x - 16, gy - 4, 8, 8);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
     }
   }
 
@@ -360,70 +426,51 @@ export class Renderer {
     const set = sprites.enemy(e.kind);
     const x = lerp(e.px, e.x, alpha);
     const y = lerp(e.py, e.y, alpha);
-    const scale = e.def.scale * (e.elite ? 1.2 : 1);
-    const frames = e.facing < 0 ? set.framesL : set.frames;
-    const fi = e.flying ? Math.floor(this.time * 6 + e.id) % frames.length : Math.floor(e.anim * 5) % frames.length;
-    const img = frames[fi] as HTMLCanvasElement;
-    const w = img.width * scale;
-    const h = img.height * scale;
-    const lift = e.flying ? 16 + Math.sin(this.time * 4 + e.id) * 2 : 0;
+    const scale = enemyScale(e);
+    const n = set.frames.length;
+    const fi = e.flying ? Math.floor(this.time * 9 + e.id) % n : Math.floor(e.anim * 7) % n;
+    const frame = set.frames[fi] as Sprite;
     const feet = y + e.radius * 0.7;
-    // shadow
-    ctx.globalAlpha = e.flying ? 0.25 : 0.3;
-    ctx.fillStyle = '#000000';
-    ctx.beginPath();
-    ctx.ellipse(x, feet, w * 0.32, Math.max(2, w * 0.1), 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    const dx = x - w / 2;
-    const dy = feet - h - lift;
+    const lift = e.flying ? 18 + Math.sin(this.time * 3 + e.id) * 2 : 0;
+    const flip = e.facing < 0;
+    softShadow(ctx, x, feet, frame.w * 0.26 * scale * (e.flying ? 0.8 : 1), frame.w * 0.08 * scale + 1, e.flying ? 0.22 : 0.4);
     if (e.elite || e.boss) {
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.45;
-      ctx.drawImage(sprites.glow(e.boss ? '#ff3050' : '#ffd23a'), x - w * 0.7, dy + h / 2 - w * 0.7, w * 1.4, w * 1.4);
+      ctx.globalAlpha = 0.35 + 0.1 * Math.sin(this.time * 4 + e.id);
+      const r = frame.w * 0.55 * scale;
+      ctx.drawImage(sprites.glow(e.boss ? '#ff3a5a' : '#ffd24a'), x - r, feet - lift - frame.h * 0.45 * scale - r, r * 2, r * 2);
       ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = 1;
     }
-    const baseAlpha = ENEMY_ART[e.kind].alpha ?? 1;
-    ctx.globalAlpha = e.phaseT > 0 ? 0.4 : baseAlpha;
-    ctx.drawImage(img, dx, dy, w, h);
+    ctx.globalAlpha = e.phaseT > 0 ? 0.35 : set.alpha;
+    drawSprite(ctx, frame, x, feet - lift, scale, flip);
     if (e.frozenT > 0) {
-      ctx.globalAlpha = 0.6;
-      ctx.drawImage(e.facing < 0 ? set.frozenL : set.frozen, dx, dy, w, h);
+      ctx.globalAlpha = 0.75;
+      drawSprite(ctx, set.frozen[fi] as Sprite, x, feet - lift, scale, flip);
     } else if (e.slowT > 0) {
-      ctx.globalAlpha = 0.25;
-      ctx.drawImage(e.facing < 0 ? set.frozenL : set.frozen, dx, dy, w, h);
+      ctx.globalAlpha = 0.3;
+      drawSprite(ctx, set.frozen[fi] as Sprite, x, feet - lift, scale, flip);
     }
     if (e.hitFlash > 0) {
-      ctx.globalAlpha = 0.75;
-      ctx.drawImage(e.facing < 0 ? set.flashL : set.flash, dx, dy, w, h);
+      ctx.globalAlpha = 0.7;
+      drawSprite(ctx, set.flash[fi] as Sprite, x, feet - lift, scale, flip);
     }
     ctx.globalAlpha = 1;
     if (e.shield > 0) {
-      ctx.strokeStyle = '#cfe8ff';
-      ctx.globalAlpha = 0.7;
-      ctx.lineWidth = 2;
+      const cy = feet - lift - frame.h * 0.4 * scale;
+      const r = frame.w * 0.42 * scale;
+      const g = ctx.createRadialGradient(x, cy, r * 0.6, x, cy, r);
+      g.addColorStop(0, 'rgba(200,230,255,0)');
+      g.addColorStop(1, 'rgba(200,230,255,0.45)');
+      ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(x, dy + h / 2, w * 0.55, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
+      ctx.arc(x, cy, r, 0, TAU);
+      ctx.fill();
     }
-    // health bar
-    const top = dy - 3;
-    if (e.hp < e.maxHp || e.shield > 0) {
-      const bw = Math.max(14, Math.min(40, w * 0.8));
-      const f = Math.max(0, e.hp / e.maxHp);
-      ctx.fillStyle = '#120810';
-      ctx.fillRect(x - bw / 2 - 1, top - 1, bw + 2, 4);
-      ctx.fillStyle = f > 0.6 ? '#4ade5a' : f > 0.3 ? '#f2c83a' : '#ef4444';
-      ctx.fillRect(x - bw / 2, top, bw * f, 2);
-      if (e.shield > 0) {
-        ctx.fillStyle = '#cfe8ff';
-        ctx.fillRect(x - bw / 2, top + 2, bw * Math.min(1, e.shield / (e.maxHp * 0.15)), 1);
-      }
-    }
-    // status icons
-    let ix = 0;
+  }
+
+  /** Health bars and status badges, drawn above everything else in the world. */
+  private drawEnemyUi(ctx: CanvasRenderingContext2D, e: Enemy, alpha: number): void {
+    const showBar = e.hp < e.maxHp || e.shield > 0;
     const icons: string[] = [];
     if (e.poisonStacks > 0) icons.push('poison');
     if (e.burnT > 0) icons.push('burn');
@@ -432,34 +479,52 @@ export class Renderer {
     if (e.shred > 0) icons.push('shred');
     if (e.stunT > 0) icons.push('stun');
     if (e.vuln > 0) icons.push('vuln');
-    const startX = x - (icons.length * 8) / 2;
-    for (const name of icons) {
-      const s = sprites.status(name);
-      if (s) ctx.drawImage(s, startX + ix * 8, top - 9, 7, 7);
-      ix++;
+    if (!showBar && icons.length === 0) return;
+    const set = sprites.enemy(e.kind);
+    const frame = set.frames[0] as Sprite;
+    const scale = enemyScale(e);
+    const x = lerp(e.px, e.x, alpha);
+    const y = lerp(e.py, e.y, alpha);
+    const lift = e.flying ? 18 : 0;
+    const feet = y + e.radius * 0.7;
+    const top = feet - lift - frame.h * 0.62 * scale - 2;
+    if (showBar && !e.boss) {
+      const bw = Math.max(16, Math.min(34, frame.w * 0.55 * scale));
+      const f = Math.max(0, e.hp / e.maxHp);
+      ctx.fillStyle = 'rgba(12,8,10,0.8)';
+      ctx.beginPath();
+      ctx.roundRect(x - bw / 2 - 1, top - 1.5, bw + 2, 4, 2);
+      ctx.fill();
+      ctx.fillStyle = f > 0.6 ? '#5fd46a' : f > 0.3 ? '#f2c43a' : '#ef4a4a';
+      ctx.beginPath();
+      ctx.roundRect(x - bw / 2, top - 0.5, Math.max(0.5, bw * f), 2, 1);
+      ctx.fill();
+      if (e.shield > 0) {
+        ctx.fillStyle = '#cfe8ff';
+        ctx.fillRect(x - bw / 2, top + 1.6, bw * Math.min(1, e.shield / (e.maxHp * 0.15)), 0.9);
+      }
+    }
+    const startX = x - ((icons.length - 1) * 9) / 2;
+    for (let i = 0; i < icons.length; i++) {
+      const s = sprites.status(icons[i] as string);
+      if (s) drawSprite(ctx, s, startX + i * 9, top - 7, 0.85);
     }
   }
 
   private drawBlocker(ctx: CanvasRenderingContext2D, b: Blocker): void {
     const spr = sprites.guardian(b.big);
-    const s = b.big ? 3 : 2;
-    const w = spr.width * s;
-    const h = spr.height * s;
-    const bob = Math.sin(b.anim * 6) * (b.engaged.length > 0 ? 1.5 : 0.5);
-    ctx.globalAlpha = 0.3;
-    ctx.fillStyle = '#000000';
-    ctx.beginPath();
-    ctx.ellipse(b.x, b.y + 4, w * 0.35, 3, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.drawImage(spr, b.x - w / 2, b.y + 6 - h + bob, w, h);
+    const bob = Math.sin(b.anim * 6) * (b.engaged.length > 0 ? 1.2 : 0.4);
+    drawSprite(ctx, spr, b.x, b.y + 4 + bob);
     if (b.hp < b.maxHp) {
-      const bw = b.big ? 30 : 16;
+      const bw = b.big ? 28 : 16;
       const f = Math.max(0, b.hp / b.maxHp);
-      ctx.fillStyle = '#120810';
-      ctx.fillRect(b.x - bw / 2 - 1, b.y + 4 - h - 4, bw + 2, 4);
-      ctx.fillStyle = '#7fd05f';
-      ctx.fillRect(b.x - bw / 2, b.y + 4 - h - 3, bw * f, 2);
+      const top = b.y + 4 - spr.ay - 2;
+      ctx.fillStyle = 'rgba(12,8,10,0.8)';
+      ctx.beginPath();
+      ctx.roundRect(b.x - bw / 2 - 1, top - 1.5, bw + 2, 4, 2);
+      ctx.fill();
+      ctx.fillStyle = '#8fe06a';
+      ctx.fillRect(b.x - bw / 2, top - 0.5, bw * f, 2);
     }
   }
 
@@ -468,64 +533,122 @@ export class Renderer {
     const y = lerp(p.py, p.y, alpha);
     switch (p.kind) {
       case 'arrow': {
-        const ang = Math.atan2(p.ty - p.y, p.tx - p.x);
-        ctx.strokeStyle = p.crit ? '#ffd23a' : '#f4e7b0';
-        ctx.lineWidth = 1.5;
+        const ang = Math.atan2(p.y - p.py, p.x - p.px) || Math.atan2(p.ty - p.y, p.tx - p.x);
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(ang);
+        if (p.crit) {
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.drawImage(sprites.glow('#ffd86a'), -12, -5, 16, 10);
+          ctx.globalCompositeOperation = 'source-over';
+        }
+        ctx.strokeStyle = '#8a5a30';
+        ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.moveTo(x - Math.cos(ang) * 8, y - Math.sin(ang) * 8);
-        ctx.lineTo(x, y);
+        ctx.moveTo(-9, 0);
+        ctx.lineTo(0, 0);
         ctx.stroke();
-        ctx.fillStyle = '#e8e8f0';
-        ctx.fillRect(x - 1, y - 1, 2, 2);
+        ctx.fillStyle = '#e8ecf2';
+        ctx.beginPath();
+        ctx.moveTo(2.5, 0);
+        ctx.lineTo(-1, -1.6);
+        ctx.lineTo(-1, 1.6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = p.crit ? '#ffd86a' : '#e8e0d0';
+        ctx.beginPath();
+        ctx.moveTo(-9, 0);
+        ctx.lineTo(-11, -2);
+        ctx.lineTo(-7, 0);
+        ctx.lineTo(-11, 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
         break;
       }
-      case 'thorn':
-        ctx.fillStyle = '#7fd04a';
-        ctx.fillRect(x - 2, y - 2, 4, 4);
-        ctx.fillStyle = '#2a6a1a';
-        ctx.fillRect(x - 1, y - 1, 2, 2);
+      case 'thorn': {
+        const ang = Math.atan2(p.y - p.py, p.x - p.px);
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(ang);
+        ctx.fillStyle = '#8fd04a';
+        ctx.beginPath();
+        ctx.moveTo(4, 0);
+        ctx.lineTo(-4, -1.8);
+        ctx.lineTo(-2.5, 0);
+        ctx.lineTo(-4, 1.8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
         break;
+      }
       case 'shell':
       case 'bomblet': {
-        const r = p.kind === 'shell' ? 4 : 2.5;
-        ctx.globalAlpha = 0.3;
-        ctx.fillStyle = '#000000';
-        ctx.fillRect(x - r, y - 1, r * 2, 2);
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = '#2a2a30';
+        const r = p.kind === 'shell' ? 3.6 : 2.2;
+        softShadow(ctx, x, y, r * 1.6, r * 0.6, 0.35);
+        const cy = y - p.z;
+        const g = ctx.createRadialGradient(x - r * 0.4, cy - r * 0.4, 0.2, x, cy, r);
+        g.addColorStop(0, '#8a8a94');
+        g.addColorStop(1, '#16161c');
+        ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(x, y - p.z, r, 0, Math.PI * 2);
+        ctx.arc(x, cy, r, 0, TAU);
         ctx.fill();
-        ctx.fillStyle = '#ff9a2a';
-        ctx.fillRect(x - 1, y - p.z - r - 1, 2, 2);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.8;
+        ctx.drawImage(sprites.glow('#ff9a3a'), x + r * 0.3 - 3, cy - r - 3, 6, 6);
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
         break;
       }
       case 'flask': {
-        const col = p.stats.hasteAura > 0 ? '#3affc8' : p.stats.vulnAmt > 0 ? '#ff4a1a' : '#ff9a2a';
-        ctx.fillStyle = '#bfe9ff';
-        ctx.fillRect(x - 3, y - p.z - 4, 6, 6);
+        const col = p.stats.hasteAura > 0 ? '#3affc8' : p.stats.vulnAmt > 0 ? '#ff4a2a' : '#ff9a2a';
+        softShadow(ctx, x, y, 4, 1.5, 0.3);
+        const cy = y - p.z;
+        ctx.save();
+        ctx.translate(x, cy);
+        ctx.rotate(this.time * 8);
+        ctx.fillStyle = 'rgba(220,240,255,0.7)';
+        ctx.beginPath();
+        ctx.arc(0, 1, 3, 0, TAU);
+        ctx.fill();
+        ctx.fillRect(-1, -4, 2, 3);
         ctx.fillStyle = col;
-        ctx.fillRect(x - 2, y - p.z - 2, 4, 3);
+        ctx.beginPath();
+        ctx.arc(0, 1, 2.3, 0.2, Math.PI - 0.2);
+        ctx.fill();
+        ctx.restore();
         break;
       }
-      case 'starfall':
-        ctx.strokeStyle = '#fff6a0';
+      case 'starfall': {
+        ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createLinearGradient(x - 10, y - 28, x, y);
+        g.addColorStop(0, 'rgba(255,246,160,0)');
+        g.addColorStop(1, 'rgba(255,246,200,1)');
+        ctx.strokeStyle = g;
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(x - 10, y - 26);
+        ctx.moveTo(x - 10, y - 28);
         ctx.lineTo(x, y);
         ctx.stroke();
+        ctx.drawImage(sprites.glow('#fff6a0'), x - 5, y - 5, 10, 10);
+        ctx.globalCompositeOperation = 'source-over';
         break;
-      case 'meteor':
-        ctx.fillStyle = '#ff7a1a';
+      }
+      case 'meteor': {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.drawImage(sprites.glow('#ff7a1a'), x - 22, y - 22, 44, 44);
+        ctx.globalCompositeOperation = 'source-over';
+        const g = ctx.createRadialGradient(x - 3, y - 3, 1, x, y, 9);
+        g.addColorStop(0, '#fff2a0');
+        g.addColorStop(0.4, '#ff9a2a');
+        g.addColorStop(1, '#8a2a0a');
+        ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(x, y, 10, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#ffd23a';
-        ctx.beginPath();
-        ctx.arc(x - 2, y - 2, 5, 0, Math.PI * 2);
+        ctx.arc(x, y, 8, 0, TAU);
         ctx.fill();
         break;
+      }
     }
   }
 
@@ -533,34 +656,37 @@ export class Renderer {
     const dark = this.pal.darkness;
     if (dark > 0) {
       ctx.globalAlpha = dark;
-      ctx.fillStyle = '#06040e';
+      ctx.fillStyle = '#080614';
       ctx.fillRect(0, 0, WORLD_W, WORLD_H);
       ctx.globalAlpha = 1;
     }
     ctx.globalCompositeOperation = 'lighter';
-    const pulse = 0.75 + 0.25 * Math.sin(this.time * 2);
-    ctx.globalAlpha = 0.5 * pulse;
-    ctx.drawImage(sprites.glow('#7fe0ff'), w.keepX - 40, w.keepY - 60, 80, 80);
+    const pulse = 0.8 + 0.2 * Math.sin(this.time * 2);
+    if (this.keepPos) {
+      ctx.globalAlpha = 0.55 * pulse;
+      ctx.drawImage(sprites.glow('#7fe0ff'), this.keepPos.x - 36, this.keepPos.y - 136, 72, 72);
+      ctx.globalAlpha = 0.18 + dark * 0.4;
+      ctx.drawImage(sprites.glow('#ffd8a0'), this.keepPos.x - 60, this.keepPos.y - 70, 120, 90);
+    }
     for (const a of this.anim) {
       if (a.kind === 'lava') {
-        ctx.globalAlpha = 0.25 + 0.15 * Math.sin(this.time * 2 + a.x);
-        ctx.drawImage(sprites.glow('#ff6a1a'), a.x * TILE - 12, a.y * TILE - 12, 56, 56);
+        ctx.globalAlpha = 0.22 + 0.12 * Math.sin(this.time * 1.6 + a.x * 0.9 + a.y);
+        ctx.drawImage(sprites.glow(this.pal.lava), a.x * TILE - 14, a.y * TILE - 14, 60, 60);
       } else if (a.kind === 'portal') {
-        ctx.globalAlpha = 0.5;
-        ctx.drawImage(sprites.glow('#b050ff'), a.x * TILE - 16, a.y * TILE - 16, 64, 64);
+        ctx.globalAlpha = 0.55 + 0.15 * Math.sin(this.time * 3);
+        ctx.drawImage(sprites.glow('#b050ff'), a.x * TILE - 20, a.y * TILE - 20, 72, 72);
       }
     }
     for (const p of w.projectiles.active) {
       if (!p.active) continue;
-      if (p.kind === 'meteor' || p.kind === 'starfall' || p.kind === 'flask') {
-        ctx.globalAlpha = 0.6;
-        const s = p.kind === 'meteor' ? 70 : 20;
-        ctx.drawImage(sprites.glow(p.kind === 'starfall' ? '#fff6a0' : '#ff9a2a'), p.x - s / 2, p.y - p.z - s / 2, s, s);
+      if (p.kind === 'flask') {
+        ctx.globalAlpha = 0.5;
+        ctx.drawImage(sprites.glow('#ff9a2a'), p.x - 9, p.y - p.z - 9, 18, 18);
       }
     }
-    if (dark > 0.1) {
-      ctx.globalAlpha = 0.35;
-      for (const t of w.towers) ctx.drawImage(sprites.glow(this.pal.ambient), t.x - 30, t.y - 34, 60, 60);
+    if (dark > 0.05) {
+      ctx.globalAlpha = Math.min(0.5, dark * 1.4);
+      for (const t of w.towers) ctx.drawImage(sprites.glow(this.pal.ambient), t.x - 34, towerGround(t) - 50, 68, 68);
     }
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';

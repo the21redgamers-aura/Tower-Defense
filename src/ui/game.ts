@@ -18,7 +18,8 @@ import { Renderer, type Ghost } from '../render/renderer';
 import { sprites } from '../render/sprites';
 import { TARGET_MODES, TOWER_KINDS, type Difficulty, type MapDef, type TargetMode, type TowerKind } from '../types';
 import type { App } from './app';
-import { clear, h, img, setText, stars } from './dom';
+import { clear, h, img, setText } from './dom';
+import { icon, starRow } from './icons';
 
 const MODE_NAMES: Record<TargetMode, string> = { first: 'First', last: 'Last', strongest: 'Strongest', closest: 'Closest' };
 const SPEEDS = [1, 2, 3] as const;
@@ -89,9 +90,9 @@ export class GameSession {
     this.loop = new FixedLoop(() => this.world.tick());
 
     // ---- HUD ----
-    this.hLives = h('span', { class: 'stat lives', title: 'Lives' });
-    this.hGold = h('span', { class: 'stat goldv', title: 'Gold' });
-    this.hWave = h('span', { class: 'stat', title: 'Wave' });
+    this.hLives = h('span', { class: 'v' });
+    this.hGold = h('span', { class: 'v' });
+    this.hWave = h('span', { class: 'v' });
     this.hCall = h('button', { class: 'callwave primary', title: 'Call the next wave early for bonus gold (N)', onclick: () => this.callWave() }, 'Call Wave');
     this.hPreview = h('div', { class: 'preview', title: 'Next wave' });
     const speedBox = h('div', { class: 'speed row' });
@@ -100,14 +101,17 @@ export class GameSession {
       this.hSpeed.push(b);
       speedBox.append(b);
     }
-    this.hPause = h('button', { class: 'small', title: 'Pause (Space)', onclick: () => this.togglePause() }, '❚❚');
-    this.hMute = h('button', { class: 'small', title: 'Mute', onclick: () => this.toggleMute() }, '♪');
+    this.hPause = h('button', { class: 'small icon-btn', title: 'Pause (Space)', onclick: () => this.togglePause() }, icon('pause'));
+    this.hMute = h('button', { class: 'small icon-btn', title: 'Mute', onclick: () => this.toggleMute() }, icon('sound'));
     const hud = h('div', { class: 'hud' },
-      h('span', { class: 'stat', title: map.name }, `${map.id + 1}. ${map.name}${endless ? ' ∞' : ''}`),
-      this.hLives, this.hGold, this.hWave, this.hPreview,
+      h('span', { class: 'mapname', title: map.name }, map.name, endless ? icon('infinity') : null),
+      h('span', { class: 'stat lives', title: 'Lives' }, icon('heart'), this.hLives),
+      h('span', { class: 'stat goldv', title: 'Gold' }, icon('coin'), this.hGold),
+      h('span', { class: 'stat', title: 'Wave' }, icon('flag'), this.hWave),
+      this.hPreview,
       h('div', { class: 'spacer' }),
       this.hCall, speedBox, this.hPause, this.hMute,
-      h('button', { class: 'small', title: 'Menu (Esc)', onclick: () => this.openPauseMenu() }, '☰'),
+      h('button', { class: 'small icon-btn', title: 'Menu (Esc)', onclick: () => this.openPauseMenu() }, icon('menu')),
     );
 
     // ---- stage + overlays ----
@@ -123,7 +127,7 @@ export class GameSession {
     this.champLv = h('div', { class: 'lv' });
     this.champXp = h('div');
     this.champBar = h('div', { class: 'champbar' },
-      h('div', null, h('img', { class: 'px', src: sprites.crown().toDataURL(), alt: '', style: 'width:24px;height:24px' }), this.champLv, h('div', { class: 'xp' }, this.champXp)),
+      h('div', { class: 'champ-info' }, h('img', { src: sprites.crownIcon(), alt: '', class: 'champ-crown' }), this.champLv, h('div', { class: 'xp' }, this.champXp)),
     );
     for (const slot of [0, 1] as const) {
       const mask = h('div', { class: 'cdmask' });
@@ -218,7 +222,7 @@ export class GameSession {
     audio.onEvent(ev);
     switch (ev.t) {
       case 'waveStart': {
-        const sub = [ev.boss ? `⚠ ${ENEMIES[ev.boss].name} approaches!` : '', ...ev.mutators.map((m) => MUTATORS[m].name)].filter(Boolean).join(' · ');
+        const sub = [ev.boss ? `${ENEMIES[ev.boss].name} approaches!` : '', ...ev.mutators.map((m) => MUTATORS[m].name)].filter(Boolean).join(' · ');
         this.showBanner(`Wave ${ev.wave}`, sub);
         this.sideDirty = true;
         break;
@@ -267,7 +271,8 @@ export class GameSession {
     if (this.ended) return;
     this.paused = !this.paused;
     this.loop.reset();
-    setText(this.hPause, this.paused ? '▶' : '❚❚');
+    clear(this.hPause);
+    this.hPause.append(icon(this.paused ? 'play' : 'pause'));
     this.hPause.classList.toggle('active', this.paused);
     if (this.paused) this.showBanner('Paused', 'Press Space to resume');
     else {
@@ -432,14 +437,19 @@ export class GameSession {
 
   private updateHud(force: boolean): void {
     const w = this.world;
-    setText(this.hLives, `♥ ${w.lives}`);
-    setText(this.hGold, `● ${Math.floor(w.gold)}`);
+    setText(this.hLives, String(w.lives));
+    setText(this.hGold, String(Math.floor(w.gold)));
     const total = w.waves.total;
     setText(this.hWave, `Wave ${w.waves.current}${Number.isFinite(total) ? `/${total}` : ''}`);
     const canCall = w.waves.canCallEarly() && w.state === 'playing';
     this.hCall.disabled = !canCall;
     setText(this.hCall, canCall ? `Call Wave ${w.waves.next} (+${earlyCallBonus(w.waves.countdown)}g) ${Math.ceil(w.waves.countdown)}s` : 'Wave in progress');
-    setText(this.hMute, this.app.save.settings.muted ? '✕♪' : '♪');
+    const muted = this.app.save.settings.muted;
+    if (this.hMute.dataset.muted !== String(muted)) {
+      this.hMute.dataset.muted = String(muted);
+      clear(this.hMute);
+      this.hMute.append(icon(muted ? 'mute' : 'sound'));
+    }
 
     // next-wave preview
     const nextN = w.waves.allLaunched ? 0 : w.waves.next;
@@ -522,7 +532,7 @@ export class GameSession {
         class: `build-btn${this.placing === k ? ' sel' : ''}${unlocked ? '' : ' locked'}`,
         title: unlocked ? `${def.name}: ${def.desc}` : 'Unlock in the Astral Skill Tree',
         onclick: () => this.selectPlacing(k),
-      }, img(sprites.towerIcon(k, 1)), h('span', { class: 'nm' }, def.name), h('span', { class: 'cost' }, unlocked ? `${cost}g · ${def.role}` : '🔒 Skill Tree'));
+      }, img(sprites.towerIcon(k, 1)), h('span', { class: 'nm' }, def.name), h('span', { class: 'cost' }, unlocked ? `${cost}g · ${def.role}` : 'Unlock in Skill Tree'));
       if (unlocked) this.gated.push({ el: btn, ok: () => w.gold >= cost || this.placing === k });
       side.append(btn);
     }
@@ -540,7 +550,7 @@ export class GameSession {
       h('div', { class: 'insp-head' },
         img(sprites.towerIcon(t.kind, t.tier, t.pathA, t.pathB)),
         h('div', null,
-          h('div', { class: 'gold', style: 'font-weight:bold' }, `${t.champion ? '♛ ' : ''}${tierName}`),
+          h('div', { class: 'insp-name' }, t.champion ? icon('crown') : null, tierName),
           h('div', { class: 'muted', style: 'font-size:11px' }, isDual ? `Path ${t.pathA}-${t.pathB}` : `Tier ${t.tier}`),
           t.champion ? h('div', { class: 'gold', style: 'font-size:11px' }, `Ascendant Champion Lv ${t.champion.level}`) : null,
         ),
@@ -548,7 +558,7 @@ export class GameSession {
       h('div', { class: 'insp-stats' },
         h('span', { class: 'k' }, 'DPS'), h('span', null, towerDps(w, t).toFixed(1)),
         h('span', { class: 'k' }, 'Damage'), h('span', null, `${Math.round(t.stats.damage)} ${t.stats.dmgType}`),
-        h('span', { class: 'k' }, 'Range'), h('span', null, `${(towerRange(w, t) / TILE).toFixed(1)} tiles${t.highGround ? ' ▲' : ''}`),
+        h('span', { class: 'k' }, 'Range'), h('span', null, `${(towerRange(w, t) / TILE).toFixed(1)} tiles${t.highGround ? ' (high ground)' : ''}`),
         h('span', { class: 'k' }, 'Rate'), h('span', null, `${towerRate(w, t).toFixed(2)}/s`),
         h('span', { class: 'k' }, 'Air'), h('span', null, t.stats.hitsAir ? 'Yes' : 'No'),
         h('span', { class: 'k' }, 'Kills'), h('span', null, String(t.kills)),
@@ -605,7 +615,7 @@ export class GameSession {
             if (w.crown(t)) this.sideDirty = true;
             else this.toast(w.canCrown(t).reason, true);
           },
-        }, `♛ Crown Champion (${CHAMPION_COST}g)`, tierOk ? null : h('div', { style: 'font-size:10px;font-weight:normal' }, 'Requires a Tier 3+ tower'));
+        }, icon('crown'), `Crown Champion (${CHAMPION_COST}g)`, tierOk ? null : h('div', { style: 'font-size:10px;font-weight:normal' }, 'Requires a Tier 3+ tower'));
         this.gated.push({ el: cb, ok: () => w.canCrown(t).ok });
         side.append(cb);
       }
@@ -632,11 +642,11 @@ export class GameSession {
       return h('div', { class: 'pause-menu' },
         h('h2', null, 'Paused'),
         h('div', { class: 'muted' }, `${this.map.name} · ${DIFFICULTY[this.diff].name}${this.endless ? ' · Endless' : ''} · Wave ${this.world.waves.current}`),
-        h('button', { class: 'primary', onclick: resume }, '▶ Resume'),
-        h('button', { onclick: () => { close(); this.app.show('settings', { returnTo: 'game' }); } }, '⚙ Settings'),
-        h('button', { onclick: () => { close(); this.app.show('codex', { returnTo: 'game' }); } }, '📖 Codex'),
-        h('button', { onclick: () => { close(); this.app.startMatch(this.map.id, this.diff, this.endless); } }, '↺ Restart'),
-        h('button', { class: 'danger', onclick: () => { close(); this.quit(); } }, '✕ Quit to Map'),
+        h('button', { class: 'primary', onclick: resume }, icon('play'), 'Resume'),
+        h('button', { onclick: () => { close(); this.app.show('settings', { returnTo: 'game' }); } }, icon('gear'), 'Settings'),
+        h('button', { onclick: () => { close(); this.app.show('codex', { returnTo: 'game' }); } }, icon('book'), 'Codex'),
+        h('button', { onclick: () => { close(); this.app.startMatch(this.map.id, this.diff, this.endless); } }, icon('refresh'), 'Restart'),
+        h('button', { class: 'danger', onclick: () => { close(); this.quit(); } }, icon('close'), 'Quit to Map'),
       );
     }, false);
   }
@@ -674,24 +684,24 @@ export class GameSession {
     this.app.modal((close) => {
       const box = h('div', { class: 'col' },
         h('h2', { class: won ? 'gold' : 'bad', style: 'text-align:center' }, this.endless ? 'The Keep Has Fallen' : won ? 'Victory!' : 'Defeat'),
-        won && !this.endless ? h('div', { class: 'result-stars' }, stars(starCount)) : null,
+        won && !this.endless ? h('div', { class: 'result-stars' }, starRow(starCount)) : null,
         h('div', { class: 'insp-stats', style: 'margin:auto' },
           h('span', { class: 'k' }, 'Waves cleared'), h('span', null, String(w.highestCleared)),
           h('span', { class: 'k' }, 'Enemies slain'), h('span', null, String(w.totalKills)),
           h('span', { class: 'k' }, 'Lives left'), h('span', null, `${w.lives}/${w.maxLives}`),
-          h('span', { class: 'k' }, 'Shards gained'), h('span', { class: 'gold' }, `✦ ${shards}`),
+          h('span', { class: 'k' }, 'Shards gained'), h('span', { class: 'gold' }, icon('shard'), ` ${shards}`),
         ),
         this.endless ? h('div', { class: 'muted', style: 'text-align:center' }, `Personal best: wave ${this.app.save.maps[this.map.id]?.endlessBest ?? 0}`) : null,
         !won && !this.endless ? h('p', { class: 'muted' }, 'Tip: check the Codex for enemy counters, and spend Astral Shards in the Skill Tree.') : null,
       );
       const row = h('div', { class: 'row' });
-      row.append(h('button', { onclick: () => { close(); this.app.startMatch(this.map.id, this.diff, this.endless); } }, '↺ Retry'));
-      if (won && !this.endless) row.append(h('button', { onclick: () => { close(); this.app.startMatch(this.map.id, this.diff, true); } }, '∞ Continue in Endless'));
+      row.append(h('button', { onclick: () => { close(); this.app.startMatch(this.map.id, this.diff, this.endless); } }, icon('refresh'), 'Retry'));
+      if (won && !this.endless) row.append(h('button', { onclick: () => { close(); this.app.startMatch(this.map.id, this.diff, true); } }, icon('infinity'), 'Continue in Endless'));
       row.append(h('div', { class: 'spacer' }));
       if (won && nextMap && !this.endless) {
-        row.append(h('button', { class: 'primary', onclick: () => { close(); this.app.selectedMap = nextMap.id; this.app.quitToMap(); } }, 'Next Map ▶'));
+        row.append(h('button', { class: 'primary', onclick: () => { close(); this.app.selectedMap = nextMap.id; this.app.quitToMap(); } }, 'Next Map', icon('next')));
       } else {
-        row.append(h('button', { class: 'primary', onclick: () => { close(); this.app.quitToMap(); } }, 'World Map'));
+        row.append(h('button', { class: 'primary', onclick: () => { close(); this.app.quitToMap(); } }, icon('map'), 'World Map'));
       }
       box.append(row);
       return box;
