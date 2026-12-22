@@ -153,9 +153,7 @@ export class Effects {
         if (this.zaps.length < 60) this.zaps.push({ pts: ev.pts, life: 0.16, max: 0.16, heavy: ev.heavy });
         break;
       case 'damage':
-        if (!opt.floatingText) break;
-        if (!ev.crit && this.floats.size > 110) break;
-        this.float(ev.x, ev.y, String(Math.round(ev.amount)), ev.crit ? '#ffd23a' : '#ffffff', ev.crit ? 9 : 7, ev.crit ? 0.9 : 0.6);
+        // Damage numbers are drawn (sized by damage and merged per target) by the juice layer.
         break;
       case 'death':
         this.burst(ev.x, ev.y, ev.boss ? 60 : 8, DEATH_COLORS[ev.kind] ?? '#ffffff', ev.boss ? 160 : 70, ev.boss ? 1.2 : 0.5, ev.boss ? 4 : 2, ev.boss);

@@ -10,6 +10,7 @@ import type { World } from '../engine/world';
 import type { Biome, TowerKind, Vec } from '../types';
 import { Effects } from './effects';
 import { KeepFx } from './keepStates';
+import { Juice } from './juice';
 import { drawSprite, softShadow, type Sprite } from './paint';
 import { sprites } from './sprites';
 import { BIOMES, animatedTiles, bakeTerrain, type AnimatedTile, type BiomePalette } from './tileset';
@@ -52,6 +53,7 @@ const enemyScale = (e: Enemy): number => (e.boss ? 1.1 : 1.3) * (e.elite ? 1.15 
 export class Renderer {
   readonly ctx: CanvasRenderingContext2D;
   readonly effects = new Effects();
+  readonly juice = new Juice(this.effects);
   scale = 1;
   private terrain: HTMLCanvasElement | null = null;
 
@@ -89,6 +91,7 @@ export class Renderer {
     this.wispVersion = -1;
     this.keepFx.reset();
     this.effects.clear();
+    this.juice.clear();
     this.ensureTerrain();
   }
 
@@ -148,6 +151,7 @@ export class Renderer {
     this.time += dt;
     this.effects.update(dt);
     this.keepFx.update(w, dt);
+    this.juice.update(dt, w);
     const ctx = this.ctx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = true;
@@ -166,6 +170,7 @@ export class Renderer {
       this.drawWisps(ctx);
     }
     for (const z of w.zones.active) if (z.active) this.drawZone(ctx, z);
+    this.juice.drawGround(ctx);
     for (const sh of w.shrines.list) this.drawShrine(ctx, sh);
     for (const e of w.enemies) if (e.alive && e.windT > 0) this.drawWindUp(ctx, e, alpha);
     for (const e of w.enemies) if (e.alive && e.kind === 'lanternbearer') this.drawLanternPool(ctx, e, alpha);
@@ -193,6 +198,7 @@ export class Renderer {
     for (const e of w.enemies) if (e.alive && e.flying) this.drawEnemy(ctx, e, alpha);
     for (const p of w.projectiles.active) if (p.active) this.drawProjectile(ctx, p, alpha);
 
+    this.juice.drawWorld(ctx);
     this.effects.drawWorld(ctx);
     this.drawLighting(ctx, w);
     for (const e of w.enemies) if (e.alive) this.drawEnemyUi(ctx, e, alpha);
@@ -200,7 +206,9 @@ export class Renderer {
     if (view.ghost && !view.ghost.ok && view.ghost.reason) this.drawGhostReason(ctx, view.ghost);
     this.effects.drawText(ctx);
     if (w.shrines.slowT > 0) this.drawHush(ctx, w.shrines.slowT);
+    this.juice.drawText(ctx);
     this.effects.drawFlash(ctx);
+    this.juice.drawOverlay(ctx, w);
   }
 
   /** A Moon Shrine: a small stone plinth holding a crescent crystal, ringed by its charge. */
@@ -543,7 +551,14 @@ export class Renderer {
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
     }
-    drawSprite(ctx, spr, t.x, gy + recoil);
+    const jt = this.juice.towerXform(t);
+    if (jt.sx !== 1 || jt.sy !== 1 || jt.oy !== 0) {
+      ctx.save();
+      ctx.translate(t.x, gy + recoil + jt.oy);
+      ctx.scale(jt.sx, jt.sy);
+      drawSprite(ctx, spr, 0, 0);
+      ctx.restore();
+    } else drawSprite(ctx, spr, t.x, gy + recoil);
     if (t.stunT > 0) {
       ctx.globalAlpha = 0.4;
       ctx.fillStyle = '#6a7080';
@@ -582,8 +597,12 @@ export class Renderer {
 
   private drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, alpha: number): void {
     const set = sprites.enemy(e.kind);
-    const x = lerp(e.px, e.x, alpha);
-    const y = lerp(e.py, e.y, alpha);
+    const jk = this.juice.enemyXform(e);
+    const kx = jk.ox;
+    const ksx = jk.sx;
+    const ksy = jk.sy;
+    const x = lerp(e.px, e.x, alpha) + kx;
+    const y = lerp(e.py, e.y, alpha) + jk.oy;
     const scale = enemyScale(e);
     const n = set.frames.length;
     const fi = e.flying ? Math.floor(this.time * 9 + e.id) % n : Math.floor(e.anim * 7) % n;
@@ -598,6 +617,13 @@ export class Renderer {
       const r = frame.w * 0.55 * scale;
       ctx.drawImage(sprites.glow(e.boss ? '#ff3a5a' : '#ffd24a'), x - r, feet - lift - frame.h * 0.45 * scale - r, r * 2, r * 2);
       ctx.globalCompositeOperation = 'source-over';
+    }
+    const squash = ksx !== 1 || ksy !== 1;
+    if (squash) {
+      ctx.save();
+      ctx.translate(x, feet);
+      ctx.scale(ksx, ksy);
+      ctx.translate(-x, -feet);
     }
     ctx.globalAlpha = e.phaseT > 0 ? 0.35 : set.alpha;
     drawSprite(ctx, frame, x, feet - lift, scale, flip);
@@ -620,6 +646,7 @@ export class Renderer {
       ctx.drawImage(sprites.glow(e.mirror === 1 ? '#ffd24a' : '#c070ff'), x - r, feet - lift - frame.h * 0.5 * scale - r, r * 2, r * 2);
       ctx.globalCompositeOperation = 'source-over';
     }
+    if (squash) ctx.restore();
     ctx.globalAlpha = 1;
     if (e.shield > 0) {
       const cy = feet - lift - frame.h * 0.4 * scale;
@@ -697,6 +724,7 @@ export class Renderer {
   private drawProjectile(ctx: CanvasRenderingContext2D, p: Projectile, alpha: number): void {
     const x = lerp(p.px, p.x, alpha);
     const y = lerp(p.py, p.y, alpha);
+    this.juice.drawTrail(ctx, p, x, y);
     switch (p.kind) {
       case 'arrow': {
         const ang = Math.atan2(p.y - p.py, p.x - p.px) || Math.atan2(p.ty - p.y, p.tx - p.x);

@@ -71,7 +71,7 @@ export function dealDamage(
     e.lunged = true;
     e.lungeT = 1.5;
   }
-  if (showNumber && final >= 1 && w.floatingNumbers) w.emit({ t: 'damage', x: e.x, y: e.y - e.radius, amount: final, crit });
+  if (showNumber && final >= 1 && w.floatingNumbers) w.emit({ t: 'damage', x: e.x, y: e.y - e.radius, amount: dealt, crit });
   if (src && showNumber && type !== 'true') boonsOnHit(w, e, src, final);
   if (e.hp <= 0) killEnemy(w, e, src);
   return dealt;

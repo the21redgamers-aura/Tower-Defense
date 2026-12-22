@@ -61,6 +61,8 @@ export interface AudioSettings {
 
 /** Procedural Web Audio synthesizer. Every sound is generated at runtime; no files are loaded. */
 export class AudioEngine {
+  /** Kill-combo pitch multiplier for the next regular death cue (set by the juice layer). */
+  comboRate = 1;
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private sfxBus: GainNode | null = null;
@@ -337,6 +339,7 @@ export class AudioEngine {
     }
     // Jingles keep their tuning; everything else gets a small random detune.
     this.vary = name === 'victory' || name === 'defeat' || name === 'levelup' || name === 'crown' ? 1 : 0.95 + Math.random() * 0.1;
+    this.vary *= opts.rate ?? 1;
     if (!this.allow(name, 0.3)) return;
     switch (name) {
       case 'bow':
@@ -444,7 +447,7 @@ export class AudioEngine {
   onEvent(ev: GameEvent): void {
     switch (ev.t) {
       case 'fire': this.play(FIRE_SOUND[ev.tower]); break;
-      case 'death': this.play(ev.boss ? 'bossDeath' : 'death'); break;
+      case 'death': this.play(ev.boss ? 'bossDeath' : 'death', ev.boss ? {} : { rate: this.comboRate }); break;
       case 'leak': this.play('leak'); break;
       case 'waveStart': this.play(ev.boss ? 'roar' : 'horn'); break;
       case 'waveClear': this.play('coin'); break;

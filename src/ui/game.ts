@@ -29,6 +29,11 @@ import { IntelUi } from './intel';
 import { SHRINE_CHARGE_TIME, SHRINE_CHOICES, SHRINE_INFO, type ShrineChoice } from '../engine/shrines';
 import { commitMatchEnd, matchConfigFor, MatchTracker, type MatchOptions } from './matchTracker';
 
+/** True when the OS asks for less motion. */
+function prefersReducedMotion(): boolean {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 const MODE_NAMES: Record<TargetMode, string> = { first: 'First', last: 'Last', strongest: 'Strongest', closest: 'Closest' };
 const SPEEDS = [1, 2, 3] as const;
 
@@ -235,7 +240,9 @@ export class GameSession {
         this.backdropDone = true;
       }
     }
-    if (!this.paused && !this.drafting && !this.ended) this.alpha = this.loop.advance(dt);
+    // Boss kills get a brief slow-motion beat (presentation only: the fixed-step sim is unchanged).
+    const slow = this.renderer.juice.timeScale(dt);
+    if (!this.paused && !this.drafting && !this.ended) this.alpha = this.loop.advance(dt * slow);
     const evs = this.world.drainEvents();
     for (const ev of evs) this.onEvent(ev);
     this.herald.frame(dt, evs, this.paused);
@@ -267,7 +274,13 @@ export class GameSession {
   private onEvent(ev: GameEvent): void {
     this.tracker.onEvent(ev);
     const s = this.app.save.settings;
-    this.renderer.effects.handle(ev, { floatingText: s.floatingText, screenShake: s.screenShake });
+    const calm = s.reduceMotion || prefersReducedMotion();
+    const juice = this.renderer.juice;
+    juice.opt.floatingText = s.floatingText;
+    juice.opt.screenShake = s.screenShake && !calm;
+    juice.opt.reduceMotion = calm;
+    this.renderer.effects.handle(ev, { floatingText: s.floatingText, screenShake: s.screenShake && !calm });
+    juice.handle(ev);
     audio.onEvent(ev);
     this.intel.onEvent(ev);
     switch (ev.t) {

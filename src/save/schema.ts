@@ -19,6 +19,8 @@ export interface Settings {
   muted: boolean;
   floatingText: boolean;
   screenShake: boolean;
+  /** Disables flashes, boss slow-motion and screen shake. */
+  reduceMotion: boolean;
   sandbox: boolean;
   showBriefings: boolean;
   heraldSubtitles: boolean;
@@ -37,7 +39,7 @@ export interface SaveV1 {
 export type SaveData = SaveV1;
 
 export function defaultSettings(): Settings {
-  return { master: 0.8, sfx: 0.8, music: 0.5, voice: 0.9, muted: false, floatingText: true, screenShake: true, sandbox: false, showBriefings: true, heraldSubtitles: true };
+  return { master: 0.8, sfx: 0.8, music: 0.5, voice: 0.9, muted: false, floatingText: true, screenShake: true, reduceMotion: false, sandbox: false, showBriefings: true, heraldSubtitles: true };
 }
 
 export function defaultMapProgress(): MapProgress {
@@ -75,6 +77,7 @@ export function validateSettings(v: unknown): Settings {
     muted: bool(v.muted, d.muted),
     floatingText: bool(v.floatingText, d.floatingText),
     screenShake: bool(v.screenShake, d.screenShake),
+    reduceMotion: bool(v.reduceMotion, d.reduceMotion),
     sandbox: bool(v.sandbox, d.sandbox),
     showBriefings: bool(v.showBriefings, d.showBriefings),
     heraldSubtitles: bool(v.heraldSubtitles, d.heraldSubtitles),
