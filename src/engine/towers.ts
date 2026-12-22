@@ -9,7 +9,7 @@ import type { World } from './world';
 // ---------- effective stats ----------
 
 export function towerRange(w: World, t: Tower): number {
-  let r = t.stats.range * w.mods.range * t.rangeBuff;
+  let r = t.stats.range * w.mods.range * t.rangeBuff * w.boons.range[t.kind];
   if (t.highGround) r *= HIGH_GROUND_RANGE;
   if (t.champion) {
     r *= 1.15;
@@ -20,7 +20,7 @@ export function towerRange(w: World, t: Tower): number {
 
 /** Attack-speed multiplier (higher = faster). */
 export function towerRate(w: World, t: Tower): number {
-  let m = w.mods.atkSpeed * t.haste;
+  let m = w.mods.atkSpeed * t.haste * w.boons.rate[t.kind];
   if (w.elixirT > 0) m *= 1.5;
   const c = t.champion;
   if (c) {
@@ -33,7 +33,7 @@ export function towerRate(w: World, t: Tower): number {
 }
 
 export function towerDamage(w: World, t: Tower): number {
-  let d = t.stats.damage;
+  let d = t.stats.damage * w.boons.dmg[t.kind];
   const c = t.champion;
   if (c) {
     d *= 1.35 * (1 + 0.04 * (c.level - 1));

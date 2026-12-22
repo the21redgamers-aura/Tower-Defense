@@ -1,4 +1,5 @@
 import type { DamageType } from '../types';
+import { boonArmorPen, boonDamageTaken, boonsOnHit, boonsOnKill } from './boons';
 import { addChampionXp } from './champion';
 import { SIPHON_CAP_PER_WAVE } from './constants';
 import type { Enemy, Tower } from './entities';
@@ -46,7 +47,7 @@ export function dealDamage(
   showNumber = true,
 ): number {
   if (!e.alive || amount <= 0) return 0;
-  let final = mitigate(e, amount, type, armorPen, w.mods.bossDmg);
+  let final = mitigate(e, amount, type, armorPen + boonArmorPen(w, type), w.mods.bossDmg) * boonDamageTaken(w, e);
   if (e.shield > 0) {
     const absorbed = Math.min(e.shield, final);
     e.shield -= absorbed;
@@ -65,6 +66,7 @@ export function dealDamage(
     e.lungeT = 1.5;
   }
   if (showNumber && final >= 1 && w.floatingNumbers) w.emit({ t: 'damage', x: e.x, y: e.y - e.radius, amount: final, crit });
+  if (src && showNumber && type !== 'true') boonsOnHit(w, e, src, final);
   if (e.hp <= 0) killEnemy(w, e, src);
   return dealt;
 }
@@ -78,6 +80,7 @@ export function killEnemy(w: World, e: Enemy, src: Tower | null): void {
   w.gold += bounty;
   w.totalKills++;
   w.emit({ t: 'death', kind: e.kind, x: e.x, y: e.y, bounty, boss: e.boss });
+  boonsOnKill(w, e, bounty);
   if (src) {
     src.kills++;
     if (src.champion) addChampionXp(w, src, 25);

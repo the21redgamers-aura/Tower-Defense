@@ -161,6 +161,8 @@ export function runMatch(mapId: number, diff: Difficulty = 'apprentice', maxSeco
         w.useAbility(1);
       }
     }
+    const draft = w.boons.draft;
+    if (draft && draft.offers[0]) w.pickBoon(draft.offers[0]);
     if (w.waves.canCallEarly() && w.ticks % 60 === 0 && w.enemies.length === 0 && w.waves.current > 0) w.callNextWave();
     w.tick();
     for (const e of w.enemies) {

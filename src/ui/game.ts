@@ -22,6 +22,8 @@ import type { App } from './app';
 import { clear, h, img, setText } from './dom';
 import { icon, starRow } from './icons';
 import { Herald } from './herald';
+import { BOON_BY_ID, CONSTELLATIONS, RARITY_NAME, REROLL_COST, type BoonDef } from '../data/boons';
+import { canRerollBoons } from '../engine/boons';
 
 const MODE_NAMES: Record<TargetMode, string> = { first: 'First', last: 'Last', strongest: 'Strongest', closest: 'Closest' };
 const SPEEDS = [1, 2, 3] as const;
@@ -80,6 +82,8 @@ export class GameSession {
   private readonly abilBtns: { btn: HTMLButtonElement; mask: HTMLElement; txt: HTMLElement; name: HTMLElement }[] = [];
   private previewKey = '';
   private readonly herald: Herald;
+  /** An Astral Boon draft is on screen: the simulation waits for the pick. */
+  private drafting = false;
   /** Buttons whose enabled state depends on gold, refreshed every frame without rebuilding. */
   private gated: { el: HTMLButtonElement; ok: () => boolean }[] = [];
 
@@ -221,11 +225,12 @@ export class GameSession {
         this.backdropDone = true;
       }
     }
-    if (!this.paused && !this.ended) this.alpha = this.loop.advance(dt);
+    if (!this.paused && !this.drafting && !this.ended) this.alpha = this.loop.advance(dt);
     const evs = this.world.drainEvents();
     for (const ev of evs) this.onEvent(ev);
     this.herald.frame(dt, evs, this.paused);
     if (!this.ended && this.world.state !== 'playing') this.finish();
+    if (!this.ended && !this.drafting && this.world.boons.draft) this.openDraft();
     if (this.selected && this.selected.sold) this.deselect();
     const fxDt = this.paused ? 0 : Math.min(0.05, dt) * this.speed;
     this.renderer.draw(this.world, this.alpha, {
@@ -658,6 +663,7 @@ export class GameSession {
       if (unlocked) this.gated.push({ el: btn, ok: () => w.gold >= cost || this.placing === k });
       side.append(btn);
     }
+    this.renderBoonList(side);
     side.append(h('div', { class: 'muted', style: 'font-size:11px;line-height:1.4' },
       this.placing ? 'Click a tile to build. Shift+click to keep building. Right-click or Esc to cancel. On touch: tap twice to confirm.' : 'Select a tower to inspect, upgrade, sell or crown it.'));
   }
@@ -749,6 +755,99 @@ export class GameSession {
       h('button', { class: 'danger', title: 'Sell (Backspace/Delete)', onclick: () => this.sellSelected() }, `Sell for ${w.sellValue(t)}g`),
       h('button', { class: 'small', onclick: () => this.deselect() }, 'Close (Esc)'),
     );
+  }
+
+  // ---------- Astral Boons ----------
+
+  private boonCard(def: BoonDef, key: number, onPick: () => void): HTMLElement {
+    return h('button', { class: `boon-card r-${def.rarity}${def.pact ? ' pact' : ''}`, onclick: onPick },
+      h('div', { class: 'boon-key' }, String(key)),
+      h('div', { class: 'boon-rarity' }, def.pact ? `Pact · ${RARITY_NAME[def.rarity]}` : RARITY_NAME[def.rarity]),
+      h('div', { class: 'boon-name' }, def.name),
+      h('div', { class: 'boon-tags' }, ...def.tags.map((t) => h('span', { class: `boon-tag t-${t}` }, t))),
+      h('div', { class: 'boon-desc' }, def.desc),
+      def.drawback ? h('div', { class: 'boon-drawback' }, def.drawback) : null,
+      h('div', { class: 'boon-flavor' }, def.flavor),
+    );
+  }
+
+  private openDraft(): void {
+    const w = this.world;
+    const d = w.boons.draft;
+    if (!d) return;
+    this.drafting = true;
+    this.loop.reset();
+    audio.play('draft');
+    let onKey = (_e: KeyboardEvent): void => {};
+    this.app.modal((close) => {
+      const box = h('div', { class: 'draft' });
+      const render = (): void => {
+        clear(box);
+        const draft = w.boons.draft;
+        if (!draft) return;
+        const pick = (id: string): void => {
+          if (!w.pickBoon(id)) return;
+          audio.play('upgrade');
+          window.removeEventListener('keydown', onKey);
+          close();
+          this.drafting = false;
+          this.loop.reset();
+          this.sideDirty = true;
+          const def = BOON_BY_ID.get(id);
+          if (def) this.toast(`${def.name} claimed`, false);
+        };
+        const defs = draft.offers.map((id) => BOON_BY_ID.get(id)).filter((b): b is BoonDef => !!b);
+        onKey = (e: KeyboardEvent): void => {
+          const i = Number(e.key) - 1;
+          const def = defs[i];
+          if (def) {
+            e.preventDefault();
+            pick(def.id);
+          }
+        };
+        box.append(
+          h('div', { class: 'draft-head' },
+            h('h2', null, 'The Stars Offer a Boon'),
+            h('div', { class: 'muted' }, `Wave ${draft.wave} held. Choose one blessing for the rest of this siege.`),
+          ),
+          h('div', { class: 'draft-cards' }, ...defs.map((def, i) => this.boonCard(def, i + 1, () => pick(def.id)))),
+        );
+        const reroll = h('button', {
+          class: 'small',
+          onclick: () => {
+            if (w.rerollBoons()) {
+              audio.play('draft');
+              window.removeEventListener('keydown', onKey);
+              render();
+              window.addEventListener('keydown', onKey);
+              this.updateHud(true);
+            } else audio.play('error');
+          },
+        }, icon('refresh'), draft.rerolled ? 'Rerolled' : `Reroll (${REROLL_COST}g)`);
+        reroll.disabled = !canRerollBoons(w);
+        box.append(h('div', { class: 'draft-foot' }, reroll, h('span', { class: 'muted' }, 'Press 1, 2 or 3 to choose')));
+      };
+      render();
+      return box;
+    }, false, () => {});
+    window.addEventListener('keydown', onKey);
+  }
+
+  private renderBoonList(side: HTMLElement): void {
+    const s = this.world.boons;
+    if (s.owned.length === 0) return;
+    side.append(h('h3', null, 'Astral Boons'));
+    const row = h('div', { class: 'boon-list' });
+    for (const id of s.owned) {
+      const def = BOON_BY_ID.get(id);
+      if (!def) continue;
+      row.append(h('span', { class: `boon-chip r-${def.rarity}${def.pact ? ' pact' : ''}`, title: `${def.name}: ${def.desc}${def.drawback ? ` ${def.drawback}` : ''}` }, def.name));
+    }
+    side.append(row);
+    for (const tag of s.constellations) {
+      const c = CONSTELLATIONS[tag];
+      side.append(h('div', { class: 'constellation', title: c.desc }, icon('star'), h('b', null, c.name), h('span', null, c.desc)));
+    }
   }
 
   // ---------- menus ----------

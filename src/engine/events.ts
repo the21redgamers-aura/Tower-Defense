@@ -28,6 +28,7 @@ export type GameEvent =
   | { t: 'levelUp'; x: number; y: number; level: number }
   | { t: 'ability'; id: AbilityId; x: number; y: number }
   | { t: 'starfall'; x: number; y: number }
+  | { t: 'boon'; id: string }
   | { t: 'shake'; amount: number }
   | { t: 'victory' }
   | { t: 'defeat' }

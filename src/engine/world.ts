@@ -3,6 +3,10 @@ import { MUTATORS } from '../data/mutators';
 import { TOWERS, buildCost, resolveStats } from '../data/towers';
 import type { Difficulty, MapDef, MutatorId, TargetMode, TowerKind } from '../types';
 import { computeRally, killBlocker, updateBlockers } from './blockers';
+import {
+  BoonState, boonInterestCap, boonsAfterWaveClear, boonsOnSpawn, boonsOnSpend, boonsOnWaveStart, boonsTick, boonsWaveClear,
+  pickBoonOffer, rerollBoonOffers,
+} from './boons';
 import { crown as crownTower, canCrown, updateChampion, useAbility as useChampionAbility } from './champion';
 import { COLS, FIXED_DT, MAX_LIVES_HEAL_PER_WAVE, ROWS, TILE } from './constants';
 import { interestOn, waveBonus, earlyCallBonus } from './economy';
@@ -41,7 +45,9 @@ export type Command =
   | { k: 'mode'; tick: number; id: number; mode: TargetMode }
   | { k: 'crown'; tick: number; id: number }
   | { k: 'ability'; tick: number; slot: 0 | 1 }
-  | { k: 'call'; tick: number };
+  | { k: 'call'; tick: number }
+  | { k: 'boon'; tick: number; id: string }
+  | { k: 'reroll'; tick: number };
 
 export interface PlaceCheck {
   ok: boolean;
@@ -62,6 +68,8 @@ export class World implements WaveHost {
   readonly keepY: number;
   readonly portalTiles: number[] = [];
   readonly rng: Rng;
+  /** Astral Boons drafted this run (own RNG stream). */
+  readonly boons: BoonState;
 
   readonly enemies: Enemy[] = [];
   readonly enemyFree: Enemy[] = [];
@@ -109,6 +117,7 @@ export class World implements WaveHost {
     this.keepY = (ky + 1) * TILE;
     for (const s of cfg.map.spawns) if (s.kind === 'portal') this.portalTiles.push(this.grid.idx(s.tx, s.ty));
     this.rng = new Rng(cfg.seed);
+    this.boons = new BoonState(cfg.seed);
     const startGold = (cfg.map.startGold + cfg.mods.startGold) * this.diff.goldMult;
     this.gold = Math.round(startGold / 10) * 10 + cfg.mods.sandboxGold;
     this.maxLives = this.diff.lives + cfg.mods.lives;
@@ -157,13 +166,15 @@ export class World implements WaveHost {
       speedMult *= MUTATORS[m].speedMult;
       armorAdd += MUTATORS[m].armorAdd;
     }
-    spawnEnemy(this, g.kind, wave, { spawn: g.spawn, elite: g.elite, hpMult: g.hpMult, speedMult, armorAdd });
+    const e = spawnEnemy(this, g.kind, wave, { spawn: g.spawn, elite: g.elite, hpMult: g.hpMult, speedMult, armorAdd });
+    boonsOnSpawn(this, e);
   }
 
   onWaveLaunched(plan: WavePlan): void {
     this.siphonThisWave = 0;
     this.activeMutators = plan.mutators;
     this.emit({ t: 'waveStart', wave: plan.n, boss: plan.boss, mutators: plan.mutators });
+    boonsOnWaveStart(this, plan.n);
   }
 
   onEnemyGone(e: Enemy): void {
@@ -224,6 +235,7 @@ export class World implements WaveHost {
     const cost = buildCost(def);
     this.log.push({ k: 'build', tick: this.ticks, kind, tx, ty });
     this.gold -= cost;
+    boonsOnSpend(this, cost);
     const t = new Tower(this.nextId++, def, tx, ty, TILE);
     t.invested = cost;
     t.highGround = this.grid.kind(tx, ty) === 'high';
@@ -255,6 +267,7 @@ export class World implements WaveHost {
     }
     this.log.push({ k: 'upgrade', tick: this.ticks, id: t.id, path: opt.path });
     this.gold -= opt.info.cost;
+    boonsOnSpend(this, opt.info.cost);
     t.invested += opt.info.cost;
     if (t.def.family === 'linear') t.tier++;
     else if (opt.path === 'A') t.pathA++;
@@ -310,6 +323,23 @@ export class World implements WaveHost {
     return ok;
   }
 
+  /** Takes one of the open draft's offers. */
+  pickBoon(id: string): boolean {
+    const ok = pickBoonOffer(this, id);
+    if (ok) {
+      this.log.push({ k: 'boon', tick: this.ticks, id });
+      this.emit({ t: 'boon', id });
+    }
+    return ok;
+  }
+
+  /** Rerolls the open draft once, for gold. */
+  rerollBoons(): boolean {
+    const ok = rerollBoonOffers(this);
+    if (ok) this.log.push({ k: 'reroll', tick: this.ticks });
+    return ok;
+  }
+
   towerById(id: number): Tower | null {
     for (const t of this.towers) if (t.id === id) return t;
     return null;
@@ -321,6 +351,8 @@ export class World implements WaveHost {
       case 'build': return this.build(c.kind, c.tx, c.ty) !== null;
       case 'call': return this.callNextWave() >= 0;
       case 'ability': return this.useAbility(c.slot);
+      case 'boon': return this.pickBoon(c.id);
+      case 'reroll': return this.rerollBoons();
       default: {
         const t = this.towerById(c.id);
         if (!t) return false;
@@ -356,6 +388,7 @@ export class World implements WaveHost {
     updateChampion(this, dt);
     updateProjectiles(this, dt);
     updateZones(this, dt);
+    boonsTick(this, dt);
     this.sweepEnemies();
 
     for (const n of this.waves.collectCleared()) this.onWaveCleared(n);
@@ -390,13 +423,15 @@ export class World implements WaveHost {
 
   private onWaveCleared(n: number): void {
     this.highestCleared = Math.max(this.highestCleared, n);
-    const bonus = Math.round(waveBonus(n) * this.diff.goldMult);
-    const interest = this.mods.interest > 0 ? interestOn(this.gold, this.mods.interest, this.mods.interestCap) : 0;
+    const base = Math.round(waveBonus(n) * this.diff.goldMult);
+    const baseInterest = this.mods.interest > 0 ? interestOn(this.gold, this.mods.interest, boonInterestCap(this)) : 0;
+    const { bonus, interest } = boonsWaveClear(this, n, base, baseInterest);
     this.gold += bonus + interest;
     let heal = 0;
     for (const t of this.towers) heal += t.stats.livesPerWave;
     heal = Math.min(MAX_LIVES_HEAL_PER_WAVE, heal, this.maxLives - this.lives);
     if (heal > 0) this.lives += heal;
+    heal += boonsAfterWaveClear(this, n);
     this.emit({ t: 'waveClear', wave: n, bonus, interest, heal: Math.max(0, heal) });
   }
 
