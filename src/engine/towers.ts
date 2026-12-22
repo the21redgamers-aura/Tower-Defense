@@ -5,6 +5,7 @@ import type { Enemy, Projectile, ProjectileKind, Tower } from './entities';
 import { maintainSummons } from './blockers';
 import { applyBurn, applyChill, applyFreeze, applyPoison, applyShred, applyStun, applyVuln } from './status';
 import type { World } from './world';
+import { CONDUCTION_RANGE, conducts, markSmite, smiteMult } from './resonance';
 
 // ---------- effective stats ----------
 
@@ -199,6 +200,7 @@ function fire(w: World, t: Tower, range: number): boolean {
       for (const e of targets) {
         const undead = e.def.tags.includes('undead') || e.def.tags.includes('dark');
         dealDamage(w, e, dmg * (undead ? st.undeadMult : 1), 'holy', t);
+        markSmite(w, e);
         if (e.alive && st.execute > 0 && !e.boss && e.hp < e.maxHp * st.execute * execMult) {
           w.emit({ t: 'hit', x: e.x, y: e.y, color: '#fff3a0' });
           e.hp = 0;
@@ -230,7 +232,7 @@ function fire(w: World, t: Tower, range: number): boolean {
           if (distToSegment(o.x, o.y, t.x, t.y - 12, ex, ey) <= 10) dealDamage(w, o, total * st.pierceLine, 'magic', t);
         }
       }
-      dealDamage(w, e, total, 'magic', t);
+      dealDamage(w, e, total * smiteMult(w, e), 'magic', t);
       aimAt(t, e);
       w.emit({ t: 'beam', x1: t.x, y1: t.y - 14, x2: ex, y2: ey, power: Math.min(1, 0.3 + t.ramp * 0.08 + t.tier * 0.1) });
       w.emit({ t: 'fire', tower: t.kind, x: t.x, y: t.y });
@@ -257,16 +259,23 @@ export function chainLightning(w: World, t: Tower, first: Enemy, chains: number,
   const pts: number[] = [t.x, t.y - 16];
   let cur: Enemy | null = first;
   let d = dmg;
-  for (let k = 0; k < chains && cur; k++) {
+  let limit = chains;
+  let extra = 0;
+  for (let k = 0; k < limit && cur; k++) {
     hitSet.add(cur.id);
     pts.push(cur.x, cur.y);
     if (st.shieldBreak && cur.shield > 0) cur.shield = 0;
     if (st.stunChance > 0 && w.rng.chance(st.stunChance)) applyStun(cur, st.stunDur);
     const cx = cur.x;
     const cy = cur.y;
+    const conduct = conducts(w, cur, extra);
+    if (conduct) {
+      extra++;
+      limit++;
+    }
     dealDamage(w, cur, d, 'magic', t);
     d *= st.chainFalloff;
-    w.queryEnemiesInto(cx, cy, 80, near);
+    w.queryEnemiesInto(cx, cy, conduct ? 80 * CONDUCTION_RANGE : 80, near);
     let next: Enemy | null = null;
     let best = Infinity;
     for (const o of near) {

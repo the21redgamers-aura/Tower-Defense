@@ -2,6 +2,7 @@ import { dealDamage } from './combat';
 import type { Enemy, Projectile, Zone } from './entities';
 import { applyBurn, applyPoison, applyStun } from './status';
 import { applyOnHitEffects, launch } from './towers';
+import { arrowArmorPen, onSplashHit, onThornHit } from './resonance';
 import type { World } from './world';
 
 const near: Enemy[] = [];
@@ -32,6 +33,8 @@ function explode(w: World, p: Projectile): void {
     const fall = 1 - 0.5 * Math.min(1, d / Math.max(1, r));
     dealDamage(w, e, p.damage * fall, p.kind === 'meteor' ? 'physical' : p.dmgType, p.src, st.armorPen, p.crit);
     if (!e.alive) continue;
+    onSplashHit(w, p, e, p.damage * fall);
+    if (!e.alive) continue;
     if (p.kind === 'meteor') {
       applyStun(e, 2);
       applyBurn(e, p.damage * 0.05, 4, p.src);
@@ -56,7 +59,9 @@ function explode(w: World, p: Projectile): void {
 }
 
 function hitSingle(w: World, p: Projectile, e: Enemy): void {
-  dealDamage(w, e, p.damage, p.dmgType, p.src, p.stats.armorPen, p.crit);
+  const pen = p.kind === 'arrow' && p.dmgType === 'physical' ? arrowArmorPen(w, p.src, e, p.stats.armorPen) : p.stats.armorPen;
+  dealDamage(w, e, p.damage, p.dmgType, p.src, pen, p.crit);
+  if (p.kind === 'thorn') onThornHit(w, e);
   if (e.alive) applyOnHitEffects(p, e);
   w.emit({ t: 'hit', x: e.x, y: e.y, color: p.kind === 'thorn' ? '#9be36a' : '#f4e7b0' });
   if (p.kind === 'thorn' && p.src) {

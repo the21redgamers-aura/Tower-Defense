@@ -34,6 +34,7 @@ const LIMITS: Partial<Record<SfxName, Limit>> = {
   bow: { gap: 0.045, max: 5 }, thorn: { gap: 0.05, max: 4 }, boom: { gap: 0.07, max: 4 }, frost: { gap: 0.09, max: 3 },
   zap: { gap: 0.06, max: 4 }, beam: { gap: 0.06, max: 4 }, holy: { gap: 0.12, max: 3 }, flask: { gap: 0.07, max: 3 },
   coin: { gap: 0.06, max: 4 }, death: { gap: 0.035, max: 6 }, freeze: { gap: 0.1, max: 3 }, leak: { gap: 0.1, max: 3 },
+  reaction: { gap: 0.15, max: 2 },
 };
 
 const FIRE_SOUND: Record<TowerKind, SfxName> = {
@@ -461,6 +462,7 @@ export class AudioEngine {
       case 'victory': this.play('victory'); break;
       case 'defeat': this.play('defeat'); break;
       case 'error': this.play('error'); break;
+      case 'reaction': this.play('reaction'); break;
       default: break;
     }
   }

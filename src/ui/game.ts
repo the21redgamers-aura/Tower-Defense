@@ -11,6 +11,8 @@ import type { Tower } from '../engine/entities';
 import type { GameEvent } from '../engine/events';
 import { FixedLoop } from '../engine/loop';
 import { towerDps, towerRange, towerRate } from '../engine/towers';
+import { resonanceHint } from '../data/reactions';
+import { totalReactions } from '../engine/resonance';
 import { nextUpgrade, type PathId } from '../engine/upgrades';
 import { previewCounts } from '../engine/waves';
 import { World } from '../engine/world';
@@ -692,6 +694,8 @@ export class GameSession {
         h('span', { class: 'k' }, 'Kills'), h('span', null, String(t.kills)),
       ),
     );
+    const reso = resonanceHint(t.kind);
+    if (reso) side.append(h('div', { class: 'muted', style: 'font-size:11px;line-height:1.4' }, `Resonates with: ${reso}`));
     if (t.stats.summonCount === 0 && t.stats.hasteAura === 0) {
       const modes = h('div', { class: 'tmodes' });
       for (const m of TARGET_MODES) {
@@ -913,6 +917,7 @@ export class GameSession {
         h('div', { class: 'insp-stats', style: 'margin:auto' },
           h('span', { class: 'k' }, 'Waves cleared'), h('span', null, String(w.highestCleared)),
           h('span', { class: 'k' }, 'Enemies slain'), h('span', null, String(w.totalKills)),
+          h('span', { class: 'k' }, 'Reactions'), h('span', null, String(totalReactions(w))),
           h('span', { class: 'k' }, 'Lives left'), h('span', null, `${w.lives}/${w.maxLives}`),
           h('span', { class: 'k' }, 'Shards gained'), h('span', { class: 'gold' }, icon('shard'), ` ${shards}`),
         ),

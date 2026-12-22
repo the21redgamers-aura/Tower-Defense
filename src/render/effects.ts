@@ -237,6 +237,10 @@ export class Effects {
       case 'starfall':
         this.burst(ev.x, ev.y - 30, 10, '#fff6a0', 60, 0.5, 2, true);
         break;
+      case 'reaction':
+        this.burst(ev.x, ev.y, 10, ev.color, 80, 0.45, 2, true);
+        if (opt.floatingText) this.float(ev.x, ev.y - 24, ev.name, ev.color, 10, 1.1);
+        break;
       case 'shake':
         if (opt.screenShake) this.shake = Math.min(14, Math.max(this.shake, ev.amount));
         break;

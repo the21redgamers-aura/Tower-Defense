@@ -3,6 +3,7 @@ import { DIFFICULTY } from '../data/difficulty';
 import { ENEMIES } from '../data/enemies';
 import { MECHANICS, STATUS_INFO } from '../data/lore';
 import { MAPS } from '../data/maps';
+import { REACTIONS, REACTION_IDS, shortTowerName } from '../data/reactions';
 import { SKILL_NODES, type SkillBranch } from '../data/skillTree';
 import { TOWERS, buildCost } from '../data/towers';
 import { CHAMPION_COST } from '../engine/constants';
@@ -258,7 +259,7 @@ export function renderSkills(app: App, el: HTMLElement): void {
 
 // ---------------- codex ----------------
 
-type CodexTab = 'towers' | 'enemies' | 'bosses' | 'status' | 'mechanics';
+type CodexTab = 'towers' | 'enemies' | 'bosses' | 'status' | 'resonance' | 'mechanics';
 let codexTab: CodexTab = 'towers';
 let codexSel = '';
 
@@ -267,7 +268,7 @@ export function renderCodex(app: App, el: HTMLElement): void {
   const tabs = h('div', { class: 'cx-tabs' });
   const list = h('div', { class: 'cx-list panel' });
   const detail = h('div', { class: 'cx-detail panel' });
-  const tabDefs: [CodexTab, string][] = [['towers', 'Towers'], ['enemies', 'Bestiary'], ['bosses', 'Bosses'], ['status', 'Status Effects'], ['mechanics', 'Mechanics']];
+  const tabDefs: [CodexTab, string][] = [['towers', 'Towers'], ['enemies', 'Bestiary'], ['bosses', 'Bosses'], ['status', 'Status Effects'], ['resonance', 'Resonance'], ['mechanics', 'Mechanics']];
   for (const [id, name] of tabDefs) {
     tabs.append(h('button', { class: codexTab === id ? 'active small' : 'small', onclick: () => { codexTab = id; codexSel = ''; renderCodex(app, el); } }, name));
   }
@@ -282,6 +283,20 @@ export function renderCodex(app: App, el: HTMLElement): void {
       clear(detail);
       detail.append(img(sprites.statusIcon(s.icon), 'cx-portrait'), h('h2', null, s.name), h('p', null, s.desc), h('p', { class: 'muted' }, s.detail));
     } });
+  } else if (codexTab === 'resonance') {
+    for (const id of REACTION_IDS) {
+      const r = REACTIONS[id];
+      entries.push({ id, name: r.name, icon: sprites.towerIcon(r.trigger, 1), show: () => {
+        clear(detail);
+        detail.append(
+          img(sprites.towerIcon(r.trigger, 1), 'cx-portrait'),
+          h('h2', { style: `color:${r.color}` }, r.name),
+          h('div', { class: 'gold' }, `${r.primers.map(shortTowerName).join(' or ')} + ${shortTowerName(r.trigger)}`),
+          h('p', null, r.desc),
+          h('p', { class: 'muted' }, `Resonance: mixing towers sets off reactions that one tower type alone never can. Each reaction has a ${r.cooldown}s cooldown per enemy.`),
+        );
+      } });
+    }
   } else {
     for (const m of MECHANICS) entries.push({ id: m.name, name: m.name, icon: sprites.crownIcon(), show: () => {
       clear(detail);

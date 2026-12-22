@@ -30,6 +30,7 @@ export type GameEvent =
   | { t: 'starfall'; x: number; y: number }
   | { t: 'boon'; id: string }
   | { t: 'shake'; amount: number }
+  | { t: 'reaction'; name: string; x: number; y: number; color: string }
   | { t: 'victory' }
   | { t: 'defeat' }
   | { t: 'error'; message: string };
