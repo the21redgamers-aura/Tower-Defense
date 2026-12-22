@@ -1,4 +1,5 @@
 import type { TowerKind } from '../types';
+import { stepGradients } from './ink';
 import { darken, ellipse, glowBlob, lighten, lumpy, mix, paintSprite, rgba, seeded, softShadow, type Ctx, type Sprite } from './paint';
 
 /**
@@ -770,6 +771,7 @@ export function drawTowerSprite(kind: TowerKind, tier: number, a: number, b: num
   const L = Math.max(1, Math.min(5, dual ? 1 + Math.max(a, b) : tier));
   const pathB = b > a;
   return paintSprite(TOWER_W, TOWER_H, TOWER_AX, TOWER_AY, (ctx) => {
+    stepGradients(ctx);
     switch (kind) {
       case 'watchtower':
         watchtower(ctx, L);

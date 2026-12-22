@@ -14,6 +14,7 @@ import { towerDps, towerRange, towerRate } from '../engine/towers';
 import { nextUpgrade, type PathId } from '../engine/upgrades';
 import { previewCounts } from '../engine/waves';
 import { World } from '../engine/world';
+import { advise, type Hint } from '../engine/advisor';
 import { Renderer, type Ghost } from '../render/renderer';
 import { sprites } from '../render/sprites';
 import { TARGET_MODES, TOWER_KINDS, type Difficulty, type MapDef, type TargetMode, type TowerKind } from '../types';
@@ -31,8 +32,17 @@ export class GameSession {
   private readonly loop: FixedLoop;
   private readonly el: HTMLElement;
   private readonly stage: HTMLElement;
+  /** Blurred copy of the map behind the canvas, so the letterbox shows the world, not black. */
+  private readonly backdrop = h('canvas', { class: 'stage-bg', width: 176, height: 104 }) as HTMLCanvasElement;
+  private backdropDone = false;
   private readonly side: HTMLElement;
   private paused = false;
+  /** Advisor state: the running search, the hint on screen, and its card. */
+  private hintJob: Generator<number, Hint, void> | null = null;
+  private hint: Hint | null = null;
+  private hintWasPaused = false;
+  private hintCard!: HTMLElement;
+  private hBulb!: HTMLButtonElement;
   private speed = 1;
   private placing: TowerKind | null = null;
   private selected: Tower | null = null;
@@ -103,6 +113,7 @@ export class GameSession {
     }
     this.hPause = h('button', { class: 'small icon-btn', title: 'Pause (Space)', onclick: () => this.togglePause() }, icon('pause'));
     this.hMute = h('button', { class: 'small icon-btn', title: 'Mute', onclick: () => this.toggleMute() }, icon('sound'));
+    this.hBulb = h('button', { class: 'hintbtn', title: 'Ask the advisor for the best next move (H)', onclick: () => this.askHint() }, icon('bulb'), 'Hint');
     const hud = h('div', { class: 'hud' },
       h('span', { class: 'mapname', title: map.name }, map.name, endless ? icon('infinity') : null),
       h('span', { class: 'stat lives', title: 'Lives' }, icon('heart'), this.hLives),
@@ -110,7 +121,7 @@ export class GameSession {
       h('span', { class: 'stat', title: 'Wave' }, icon('flag'), this.hWave),
       this.hPreview,
       h('div', { class: 'spacer' }),
-      this.hCall, speedBox, this.hPause, this.hMute,
+      this.hBulb, this.hCall, speedBox, this.hPause, this.hMute,
       h('button', { class: 'small icon-btn', title: 'Menu (Esc)', onclick: () => this.openPauseMenu() }, icon('menu')),
     );
 
@@ -137,7 +148,8 @@ export class GameSession {
       this.abilBtns.push({ btn, mask, txt, name });
       this.champBar.append(btn);
     }
-    this.stage = h('div', { class: 'stage' }, canvas, h('div', { class: 'overlay-top' }, this.bossBar, this.banner), this.champBar, this.toastEl);
+    this.hintCard = h('div', { class: 'hintcard' });
+    this.stage = h('div', { class: 'stage' }, this.backdrop, canvas, h('div', { class: 'overlay-top' }, this.bossBar, this.banner), this.champBar, this.hintCard, this.toastEl);
     this.side = h('div', { class: 'side' });
     el.append(hud, h('div', { class: 'game-main' }, this.stage, this.side));
 
@@ -197,6 +209,14 @@ export class GameSession {
   }
 
   frame(dt: number): void {
+    if (!this.backdropDone) {
+      const img = this.renderer.terrainImage;
+      const bctx = this.backdrop.getContext('2d');
+      if (img && bctx) {
+        bctx.drawImage(img, 0, 0, this.backdrop.width, this.backdrop.height);
+        this.backdropDone = true;
+      }
+    }
     if (!this.paused && !this.ended) this.alpha = this.loop.advance(dt);
     const evs = this.world.drainEvents();
     for (const ev of evs) this.onEvent(ev);
@@ -208,7 +228,9 @@ export class GameSession {
       selected: this.selected,
       hoverTower: this.placing ? null : this.hoverTower,
       showWisps: this.world.waves.counting || this.placing !== null,
+      hint: this.hintMarker(),
     }, fxDt);
+    this.stepHint();
     this.updateHud(false);
     if (this.toastT > 0) {
       this.toastT -= dt;
@@ -269,6 +291,92 @@ export class GameSession {
     this.speed = s;
     this.loop.speed = s;
     this.hSpeed.forEach((b, i) => b.classList.toggle('active', SPEEDS[i] === s));
+  }
+
+  // ---------- advisor ----------
+
+  private askHint(): void {
+    if (this.ended || this.hintJob || this.world.state !== 'playing') return;
+    audio.play('click');
+    this.hintWasPaused = this.paused;
+    if (!this.paused) this.togglePause();
+    this.banner.classList.remove('show');
+    this.hint = null;
+    this.hintJob = advise(this.world);
+    this.hBulb.disabled = true;
+    this.showHintCard(h('div', { class: 'hc-title' }, icon('bulb'), 'The advisor is studying your battle\u2026'),
+      h('div', { class: 'hc-bar' }, h('div', { class: 'hc-fill', style: 'width:0%' })),
+      h('div', { class: 'hc-reason muted' }, 'Replaying your run and testing every move you can afford over the next waves.'));
+  }
+
+  /** Runs the advisor search for a few milliseconds per frame so the page stays smooth. */
+  private stepHint(): void {
+    const job = this.hintJob;
+    if (!job) return;
+    const until = performance.now() + 12;
+    while (performance.now() < until) {
+      const r = job.next();
+      if (r.done) {
+        this.hintJob = null;
+        this.hBulb.disabled = false;
+        this.presentHint(r.value);
+        return;
+      }
+      const fill = this.hintCard.querySelector<HTMLElement>('.hc-fill');
+      if (fill) fill.style.width = `${Math.round(r.value * 100)}%`;
+    }
+  }
+
+  private presentHint(hint: Hint): void {
+    this.hint = hint;
+    audio.play('upgrade');
+    const doIt = hint.cmd
+      ? h('button', { class: 'primary', onclick: () => this.followHint() }, icon('check'), 'Do it')
+      : null;
+    this.showHintCard(
+      h('div', { class: 'hc-title' }, icon('bulb'), hint.title),
+      h('div', { class: 'hc-reason' }, hint.reason),
+      hint.approximate ? h('div', { class: 'hc-reason muted' }, 'Best guess: this battle could not be replayed exactly.') : null,
+      h('div', { class: 'row' }, h('button', { class: 'small', onclick: () => this.closeHint() }, hint.cmd ? 'Not now' : 'Got it'), h('div', { class: 'spacer' }), doIt),
+    );
+  }
+
+  private followHint(): void {
+    const hint = this.hint;
+    if (!hint?.cmd) return this.closeHint();
+    const ok = this.world.apply({ ...hint.cmd, tick: this.world.ticks });
+    if (ok) {
+      if (hint.towerId !== undefined) this.selected = this.world.towerById(hint.towerId);
+      else if (hint.action === 'build') this.selected = this.world.towers[this.world.towers.length - 1] ?? null;
+      this.sideDirty = true;
+    } else this.toast('That move is no longer possible. Ask again for a fresh hint.', true);
+    this.closeHint();
+  }
+
+  private closeHint(): void {
+    this.hint = null;
+    this.hintCard.classList.remove('show');
+    if (this.paused && !this.hintWasPaused) this.togglePause();
+  }
+
+  private showHintCard(...children: (HTMLElement | null)[]): void {
+    clear(this.hintCard);
+    for (const c of children) if (c) this.hintCard.append(c);
+    // Keep the card clear of the highlighted spot: dock it at the top when the spot is low.
+    const spot = this.hint ? this.hintMarker() : null;
+    this.hintCard.classList.toggle('top', spot !== null && spot.y > 416 * 0.52);
+    this.hintCard.classList.add('show');
+  }
+
+  private hintMarker(): { x: number; y: number; r: number } | null {
+    const hint = this.hint;
+    if (!hint) return null;
+    if (hint.tx !== undefined && hint.ty !== undefined) return { x: hint.tx * TILE + TILE / 2, y: hint.ty * TILE + TILE / 2, r: 15 };
+    if (hint.towerId !== undefined) {
+      const t = this.world.towerById(hint.towerId);
+      if (t) return { x: t.x, y: t.y, r: 17 };
+    }
+    return null;
   }
 
   private togglePause(): void {
@@ -380,10 +488,15 @@ export class GameSession {
     else if (k === 'q' || k === 'Q') this.ability(0);
     else if (k === 'w' || k === 'W') this.ability(1);
     else if (k === 'n' || k === 'N') this.callWave();
+    else if (k === 'h' || k === 'H') this.askHint();
     else if (k === 'u' || k === 'U') this.upgradeSelected(null);
     else if (k === 'Backspace' || k === 'Delete') this.sellSelected();
     else if (k === 'Escape') {
-      if (this.placing || this.selected) this.deselect();
+      if (this.hintJob || this.hint) {
+        this.hintJob = null;
+        this.hBulb.disabled = false;
+        this.closeHint();
+      } else if (this.placing || this.selected) this.deselect();
       else this.openPauseMenu();
     } else handled = false;
     if (handled) e.preventDefault();
@@ -638,8 +751,9 @@ export class GameSession {
   private openPauseMenu(): void {
     if (this.ended) return;
     if (!this.paused) this.togglePause();
+    let resume = (): void => {};
     this.app.modal((close) => {
-      const resume = (): void => {
+      resume = (): void => {
         close();
         if (this.paused) this.togglePause();
       };
@@ -652,7 +766,7 @@ export class GameSession {
         h('button', { onclick: () => { close(); this.app.startMatch(this.map.id, this.diff, this.endless); } }, icon('refresh'), 'Restart'),
         h('button', { class: 'danger', onclick: () => { close(); this.quit(); } }, icon('close'), 'Quit to Map'),
       );
-    }, false);
+    }, false, () => resume());
   }
 
   private quit(): void {
@@ -665,6 +779,9 @@ export class GameSession {
   }
 
   private finish(): void {
+    this.hintJob = null;
+    this.hint = null;
+    this.hintCard.classList.remove('show');
     this.ended = true;
     this.selected = null;
     this.placing = null;

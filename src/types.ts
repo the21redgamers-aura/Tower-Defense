@@ -18,6 +18,7 @@ export type EnemyKind =
   | 'necromancer'
   | 'skeleton'
   | 'cultist'
+  | 'shaman'
   | 'gargoyle'
   | 'ogre'
   | 'golem'

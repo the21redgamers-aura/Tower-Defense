@@ -183,6 +183,10 @@ export class Effects {
         this.ring(ev.x, ev.y, 4, 64, '#ff3050', 0.5, 2);
         this.burst(ev.x, ev.y, 6, '#ff6080', 30, 0.6, 2, true, -40);
         break;
+      case 'ward':
+        this.ring(ev.x, ev.y, 4, 72, '#8fe0a0', 0.55, 2);
+        this.burst(ev.x, ev.y, 8, '#c8ffb0', 36, 0.6, 2, true, -30);
+        break;
       case 'summon':
         this.burst(ev.x, ev.y, 10, '#9a5ad0', 50, 0.5, 2, true);
         break;

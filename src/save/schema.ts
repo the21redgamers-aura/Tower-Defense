@@ -1,6 +1,6 @@
 import { DIFFICULTY } from '../data/difficulty';
 import { MAPS } from '../data/maps';
-import { SKILL_BY_ID, SKILL_NODES } from '../data/skillTree';
+import { LEGACY_SKILL_IDS, SKILL_BY_ID, SKILL_NODES, maxRank, skillCostUpTo } from '../data/skillTree';
 import { DIFFICULTIES, type Difficulty } from '../types';
 
 export const SAVE_VERSION = 1;
@@ -90,7 +90,16 @@ export function validateSave(v: unknown): SaveV1 {
   const mapsIn = Array.isArray(v.maps) ? v.maps : [];
   const maps = MAPS.map((_, i) => validateMap(mapsIn[i]));
   const skillsIn = Array.isArray(v.skills) ? v.skills : [];
-  const skills = [...new Set(skillsIn.filter((s): s is string => typeof s === 'string' && SKILL_BY_ID.has(s)))];
+  // A skill id appears once per rank owned; legacy ids fold into the skill that replaced them.
+  const counts = new Map<string, number>();
+  for (const raw of skillsIn) {
+    if (typeof raw !== 'string') continue;
+    const id = LEGACY_SKILL_IDS[raw] ?? raw;
+    if (!SKILL_BY_ID.has(id)) continue;
+    counts.set(id, Math.min(maxRank(id), (counts.get(id) ?? 0) + 1));
+  }
+  const skills: string[] = [];
+  for (const [id, n] of counts) for (let i = 0; i < n; i++) skills.push(id);
   const save: SaveV1 = { version: 1, skills, maps, settings: validateSettings(v.settings), seenEpilogue: bool(v.seenEpilogue, false) };
   return sanitizeSkills(save);
 }
@@ -126,7 +135,9 @@ export function shardsEarned(save: SaveV1): number {
 
 export function shardsSpent(save: SaveV1): number {
   let n = 0;
-  for (const id of save.skills) n += SKILL_BY_ID.get(id)?.cost ?? 0;
+  const counts = new Map<string, number>();
+  for (const id of save.skills) counts.set(id, (counts.get(id) ?? 0) + 1);
+  for (const [id, r] of counts) n += skillCostUpTo(id, r);
   return n;
 }
 
@@ -144,14 +155,23 @@ export function mapUnlocked(save: SaveV1, id: number): boolean {
   return mapCleared(save, id - 1);
 }
 
-export function canBuySkill(save: SaveV1, id: string): { ok: boolean; reason: string } {
+export function skillRank(save: SaveV1, id: string): number {
+  let n = 0;
+  for (const s of save.skills) if (s === id) n++;
+  return n;
+}
+
+/** Can the next rank of this skill be bought? */
+export function canBuySkill(save: SaveV1, id: string): { ok: boolean; reason: string; cost: number } {
   const n = SKILL_BY_ID.get(id);
-  if (!n) return { ok: false, reason: 'Unknown' };
-  if (save.skills.includes(id)) return { ok: false, reason: 'Owned' };
+  if (!n) return { ok: false, reason: 'Unknown', cost: 0 };
+  const rank = skillRank(save, id);
+  const next = n.ranks[rank];
+  if (!next) return { ok: false, reason: 'Maxed', cost: 0 };
   const missing = n.requires.filter((r) => !save.skills.includes(r));
-  if (missing.length > 0) return { ok: false, reason: `Requires ${missing.map((m) => SKILL_BY_ID.get(m)?.name ?? m).join(', ')}` };
-  if (shardsAvailable(save) < n.cost) return { ok: false, reason: `Needs ${n.cost} shards` };
-  return { ok: true, reason: '' };
+  if (missing.length > 0) return { ok: false, reason: `Requires ${missing.map((m) => SKILL_BY_ID.get(m)?.name ?? m).join(', ')}`, cost: next.cost };
+  if (shardsAvailable(save) < next.cost) return { ok: false, reason: `Needs ${next.cost} shards`, cost: next.cost };
+  return { ok: true, reason: '', cost: next.cost };
 }
 
 export const ALL_SKILL_IDS: readonly string[] = SKILL_NODES.map((n) => n.id);

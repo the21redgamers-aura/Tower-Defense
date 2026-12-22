@@ -24,8 +24,8 @@ export function earlyCallBonus(secondsRemaining: number): number {
   return Math.max(0, Math.ceil(secondsRemaining * 3));
 }
 
-export function interestOn(gold: number): number {
-  return Math.min(INTEREST_CAP, Math.floor(Math.max(0, gold) * INTEREST_RATE));
+export function interestOn(gold: number, rate = INTEREST_RATE, cap = INTEREST_CAP): number {
+  return Math.min(cap, Math.floor(Math.max(0, gold) * rate));
 }
 
 export function starsFor(lives: number, maxLives: number): 1 | 2 | 3 {

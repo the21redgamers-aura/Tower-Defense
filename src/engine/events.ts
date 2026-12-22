@@ -18,6 +18,7 @@ export type GameEvent =
   | { t: 'bossAbility'; kind: BossKind; name: string; x: number; y: number; r: number }
   | { t: 'freeze'; x: number; y: number }
   | { t: 'heal'; x: number; y: number }
+  | { t: 'ward'; x: number; y: number }
   | { t: 'summon'; x: number; y: number }
   | { t: 'phase'; x: number; y: number }
   | { t: 'build'; x: number; y: number; tower: TowerKind }

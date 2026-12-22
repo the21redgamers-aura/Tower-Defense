@@ -52,6 +52,13 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     desc: 'Zealots who trade their own blood to mend their allies.',
     counters: 'Kill them first: set towers to Strongest or use Arcane beams.',
   }),
+  shaman: d({
+    kind: 'shaman', name: 'Hexbark Shaman', hp: 100, speed: 0.9, armor: 0, magicResist: 0.25, bounty: 15, lives: 1,
+    flying: false, boss: false, tags: ['humanoid', 'beast'], threat: 5, spacing: 1.2, meleeDps: 5, scale: 2, radius: 7, summonOnly: false,
+    ability: 'Bark Ward: every 5s wraps nearby monsters in a shield worth 15% of their max HP.',
+    desc: 'Antlered hedge-witches of the Mire who carve wards from living bark.',
+    counters: 'Stormcaller Thunderclap shatters wards. Burst it down before it casts, or use splash to chew through shields.',
+  }),
   gargoyle: d({
     kind: 'gargoyle', name: 'Gargoyle Flyer', hp: 80, speed: 1.3, armor: 0.2, magicResist: 0, bounty: 10, lives: 1,
     flying: true, boss: false, tags: ['construct', 'dark'], threat: 3, spacing: 0.9, meleeDps: 0, scale: 2, radius: 8, summonOnly: false,

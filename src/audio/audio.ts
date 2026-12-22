@@ -50,6 +50,9 @@ export class AudioEngine {
   private biome: Biome | null = null;
   private nextChord = 0;
   private chordIdx = 0;
+  /** Per-sound pitch wobble so rapid repeats (arrows, coins) don't sound machine-gunned. */
+  private vary = 1;
+  private reverb: ConvolverNode | null = null;
 
   /** Must be called from a user gesture (browsers block autoplay). Safe to call repeatedly. */
   ensure(): void {
@@ -69,6 +72,21 @@ export class AudioEngine {
         this.sfxBus.connect(this.master);
         this.musicBus = ctx.createGain();
         this.musicBus.connect(this.master);
+        // A short synthetic hall: everything gets a little room, the music gets more.
+        this.reverb = ctx.createConvolver();
+        this.reverb.buffer = this.impulse(ctx, 2.4, 2.8);
+        const wet = ctx.createGain();
+        wet.gain.value = 0.55;
+        this.reverb.connect(wet);
+        wet.connect(this.master);
+        const sfxSend = ctx.createGain();
+        sfxSend.gain.value = 0.16;
+        this.sfxBus.connect(sfxSend);
+        sfxSend.connect(this.reverb);
+        const musicSend = ctx.createGain();
+        musicSend.gain.value = 0.6;
+        this.musicBus.connect(musicSend);
+        musicSend.connect(this.reverb);
         const len = ctx.sampleRate;
         this.noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
         const data = this.noiseBuf.getChannelData(0);
@@ -98,6 +116,21 @@ export class AudioEngine {
     this.musicBus.gain.setTargetAtTime(this.settings.music * 0.35, t, 0.05);
   }
 
+  /** Stereo decaying-noise impulse response for the reverb. */
+  private impulse(ctx: AudioContext, seconds: number, decay: number): AudioBuffer {
+    const len = Math.floor(ctx.sampleRate * seconds);
+    const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+    let seed = 99;
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      for (let i = 0; i < len; i++) {
+        seed = (seed * 16807) % 2147483647;
+        d[i] = ((seed / 2147483647) * 2 - 1) * Math.pow(1 - i / len, decay);
+      }
+    }
+    return buf;
+  }
+
   // ---------- synthesis primitives ----------
 
   private tone(type: OscillatorType, f0: number, f1: number, dur: number, vol: number, delay = 0, attack = 0.005): void {
@@ -107,8 +140,8 @@ export class AudioEngine {
     const o = ctx.createOscillator();
     const g = ctx.createGain();
     o.type = type;
-    o.frequency.setValueAtTime(Math.max(20, f0), t);
-    if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    o.frequency.setValueAtTime(Math.max(20, f0 * this.vary), t);
+    if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1 * this.vary), t + dur);
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
@@ -158,6 +191,8 @@ export class AudioEngine {
 
   play(name: SfxName): void {
     if (!this.ctx || this.settings.muted) return;
+    // Jingles keep their tuning; everything else gets a small random detune.
+    this.vary = name === 'victory' || name === 'defeat' || name === 'levelup' || name === 'crown' ? 1 : 0.95 + Math.random() * 0.1;
     if (!this.allow(name, 0.3)) return;
     switch (name) {
       case 'bow':
@@ -272,6 +307,7 @@ export class AudioEngine {
       case 'bossSpawn': this.play('roar'); break;
       case 'bossAbility': if (ev.name === 'Abyssal Roar') this.play('roar'); break;
       case 'freeze': this.play('freeze'); break;
+      case 'ward': this.play('holy'); break;
       case 'build': this.play('build'); break;
       case 'upgrade': this.play('upgrade'); break;
       case 'sell': this.play('sell'); break;
@@ -327,7 +363,34 @@ export class AudioEngine {
         o.stop(t + dur + 0.8);
       }
     }
+    // A sparse plucked melody drawn from the chord tones, an octave or two up.
+    const notes = 3 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < notes; i++) {
+      const f = (chord[Math.floor(Math.random() * chord.length)] as number) * (Math.random() < 0.7 ? 2 : 4);
+      this.pluck(f, t + 0.6 + (i / notes) * (dur - 1.6) + Math.random() * 0.5, 0.05);
+    }
     this.nextChord = t + dur - 0.5;
+  }
+
+  private pluck(f: number, t: number, vol: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.musicBus) return;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.8);
+    g.connect(this.musicBus);
+    for (const [type, mul, v] of [['triangle', 1, 1], ['sine', 2, 0.35]] as const) {
+      const o = ctx.createOscillator();
+      const og = ctx.createGain();
+      o.type = type;
+      o.frequency.value = f * mul;
+      og.gain.value = v;
+      o.connect(og);
+      og.connect(g);
+      o.start(t);
+      o.stop(t + 1.9);
+    }
   }
 }
 

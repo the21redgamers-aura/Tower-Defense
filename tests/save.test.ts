@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { MAPS } from '../src/data/maps';
 import { SKILL_NODES } from '../src/data/skillTree';
 import { migrate } from '../src/save/migrations';
-import { canBuySkill, defaultSave, mapUnlocked, sanitizeSkills, shardsAvailable, shardsEarned, validateSave } from '../src/save/schema';
+import { canBuySkill, defaultSave, mapUnlocked, sanitizeSkills, shardsAvailable, shardsEarned, skillRank, validateSave } from '../src/save/schema';
+import { modifiersFromNodes } from '../src/engine/modifiers';
 import { CORRUPT_KEY, SAVE_KEY, loadSave, memoryStore, resetSave, writeSave, type KeyValueStore } from '../src/save/storage';
 
 describe('save system', () => {
@@ -97,22 +98,39 @@ describe('progression', () => {
     expect(shardsEarned(s)).toBe(3 * 1 + 2 * 2 + 1 * 3 + 2);
   });
 
-  it('buying respects cost and prerequisites; respec is free and total', () => {
+  it('buying respects cost and prerequisites; ranks get pricier; respec is free and total', () => {
     const s = defaultSave();
     s.maps[0]!.stars.archmage = 3; // 9 shards
-    expect(canBuySkill(s, 't_gold2').ok).toBe(false); // needs t_gold1
-    expect(canBuySkill(s, 't_gold1').ok).toBe(true);
+    expect(canBuySkill(s, 't_interest').ok).toBe(false); // needs t_gold1
+    expect(canBuySkill(s, 't_gold1')).toMatchObject({ ok: true, cost: 2 });
     s.skills.push('t_gold1');
-    expect(canBuySkill(s, 't_gold2').ok).toBe(true);
-    s.skills.push('t_gold2');
-    expect(shardsAvailable(s)).toBe(9 - 2 - 3);
+    expect(skillRank(s, 't_gold1')).toBe(1);
+    expect(canBuySkill(s, 't_interest').ok).toBe(true);
+    expect(canBuySkill(s, 't_gold1')).toMatchObject({ ok: true, cost: 4 });
+    s.skills.push('t_gold1');
+    expect(shardsAvailable(s)).toBe(9 - 2 - 4);
+    expect(modifiersFromNodes(s.skills, false).startGold).toBe(90);
     s.skills = [];
     expect(shardsAvailable(s)).toBe(9);
   });
 
+  it('caps ranks at the maximum and folds legacy ids into ranks', () => {
+    const s = defaultSave();
+    s.settings.sandbox = false;
+    s.maps.forEach((m) => { m.stars.archmage = 3; });
+    const v = validateSave({ ...s, skills: ['t_gold1', 't_gold2', 'g_thorn', 'g_thorn'] });
+    expect(skillRank(v, 't_gold1')).toBe(2);
+    expect(skillRank(v, 'g_thorn')).toBe(1);
+    const maxed = defaultSave();
+    maxed.maps.forEach((m) => { m.stars.archmage = 3; });
+    for (let i = 0; i < 3; i++) maxed.skills.push('a_range');
+    expect(canBuySkill(maxed, 'a_range')).toMatchObject({ ok: false, reason: 'Maxed' });
+    expect(modifiersFromNodes(maxed.skills, false).range).toBeCloseTo(1.25);
+  });
+
   it('drops skills whose prerequisites or shards are missing', () => {
     const s = defaultSave();
-    s.skills = ['t_gold2'];
+    s.skills = ['t_interest'];
     s.maps[0]!.stars.archmage = 3;
     expect(sanitizeSkills(s).skills).toEqual([]);
     const poor = defaultSave();

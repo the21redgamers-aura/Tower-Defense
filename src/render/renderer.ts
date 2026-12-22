@@ -24,6 +24,8 @@ export interface ViewState {
   selected: Tower | null;
   hoverTower: Tower | null;
   showWisps: boolean;
+  /** Advisor marker: a tile or tower to point at. */
+  hint?: { x: number; y: number; r: number } | null;
 }
 
 interface Drawable {
@@ -49,6 +51,11 @@ export class Renderer {
   readonly effects = new Effects();
   scale = 1;
   private terrain: HTMLCanvasElement | null = null;
+
+  /** The baked ground image (null until the first frame), used to fill the letterbox. */
+  get terrainImage(): HTMLCanvasElement | null {
+    return this.terrain;
+  }
   private terrainK = 0;
   private grid: Grid | null = null;
   private biome: Biome = 'meadow';
@@ -180,9 +187,45 @@ export class Renderer {
     this.effects.drawWorld(ctx);
     this.drawLighting(ctx, w);
     for (const e of w.enemies) if (e.alive) this.drawEnemyUi(ctx, e, alpha);
+    if (view.hint) this.drawHint(ctx, view.hint);
     if (view.ghost && !view.ghost.ok && view.ghost.reason) this.drawGhostReason(ctx, view.ghost);
     this.effects.drawText(ctx);
     this.effects.drawFlash(ctx);
+  }
+
+  /** A pulsing golden ring with a bobbing arrow over the spot the advisor recommends. */
+  private drawHint(ctx: CanvasRenderingContext2D, hint: { x: number; y: number; r: number }): void {
+    const t = this.time;
+    const pulse = 0.5 + 0.5 * Math.sin(t * 5);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.35 + 0.25 * pulse;
+    ctx.drawImage(sprites.glow('#ffd36a'), hint.x - hint.r * 1.6, hint.y - hint.r * 1.6, hint.r * 3.2, hint.r * 3.2);
+    ctx.restore();
+    ctx.strokeStyle = `rgba(255,220,120,${0.6 + 0.4 * pulse})`;
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([4, 3]);
+    ctx.lineDashOffset = -t * 12;
+    ctx.beginPath();
+    ctx.ellipse(hint.x, hint.y, hint.r, hint.r * 0.62, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const ay = hint.y - hint.r - 16 - Math.abs(Math.sin(t * 3.2)) * 6;
+    ctx.fillStyle = '#ffd36a';
+    ctx.strokeStyle = '#3a2408';
+    ctx.lineWidth = 1.2;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(hint.x, ay + 10);
+    ctx.lineTo(hint.x - 7, ay + 2);
+    ctx.lineTo(hint.x - 3, ay + 2);
+    ctx.lineTo(hint.x - 3, ay - 6);
+    ctx.lineTo(hint.x + 3, ay - 6);
+    ctx.lineTo(hint.x + 3, ay + 2);
+    ctx.lineTo(hint.x + 7, ay + 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
   }
 
   // ---------- terrain animation ----------

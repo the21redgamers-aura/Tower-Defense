@@ -1,5 +1,7 @@
 import type { EnemyKind, TowerKind } from '../types';
-import { ENEMY_LOOKS, humanoid, paintEnemyFrame, paintStatusIcon, WALK_FRAMES } from './enemyArt';
+import { ENEMY_LOOKS, paintEnemyFrame, WALK_FRAMES, warden } from './characters';
+import { stepGradients } from './ink';
+import { paintStatusIcon } from './statusIcons';
 import { darken, edged, glowBlob, lighten, lumpy, makeCanvas, paintSprite, rgba, seeded, softShadow, tinted, type Ctx, type Sprite } from './paint';
 import { drawTowerSprite } from './towerArt';
 
@@ -72,6 +74,7 @@ function paintKeep(): Sprite {
   const ax = W / 2;
   const ay = H - 22;
   return paintSprite(W, H, ax, ay, (ctx) => {
+    stepGradients(ctx);
     const stone = '#d9d3c4';
     const roof = '#2f5ea8';
     softShadow(ctx, ax + 10, ay + 2, 48, 16, 0.5);
@@ -163,44 +166,16 @@ function paintKeep(): Sprite {
 // ---------- guardians ----------
 
 function paintWarden(): Sprite {
-  return paintSprite(28, 30, 14, 27, (ctx) => {
-    ctx.translate(14, 27);
+  return paintSprite(30, 32, 15, 29, (ctx) => {
+    ctx.translate(15, 29);
     softShadow(ctx, 0, 0, 7, 2.5, 0.4);
-    humanoid(ctx, 0.25, {
-      h: 20, build: 1, skin: '#d8b08a', cloth: '#3f7a3a', pants: '#4a3a28', boots: '#3a2a1a', stride: 0.2,
-      head: (c, x, y, r) => {
-        c.fillStyle = '#2f6a2a';
-        c.beginPath();
-        c.arc(x, y - r * 0.2, r * 1.05, Math.PI * 1.05, Math.PI * 1.95);
-        c.lineTo(x + r * 1.3, y - r * 0.6);
-        c.closePath();
-        c.fill();
-        c.fillStyle = '#1a1410';
-        c.beginPath();
-        c.arc(x + r * 0.45, y, r * 0.14, 0, Math.PI * 2);
-        c.fill();
-      },
-      weapon: (c, x, y) => {
-        c.strokeStyle = '#6a4a2a';
-        c.lineWidth = 1.2;
-        c.beginPath();
-        c.moveTo(x - 1, y + 4);
-        c.lineTo(x + 2, y - 14);
-        c.stroke();
-        c.fillStyle = '#d8dce4';
-        c.beginPath();
-        c.moveTo(x + 2, y - 18);
-        c.lineTo(x + 3.2, y - 13.5);
-        c.lineTo(x + 0.8, y - 13.8);
-        c.closePath();
-        c.fill();
-      },
-    });
+    warden(ctx, 0.25);
   });
 }
 
 function paintTreant(): Sprite {
   return paintSprite(56, 60, 28, 56, (ctx) => {
+    stepGradients(ctx);
     ctx.translate(28, 56);
     softShadow(ctx, 2, 0, 18, 5, 0.45);
     const bark = '#6a4a30';
@@ -320,7 +295,7 @@ export class SpriteCache {
     let s = this.enemies.get(kind);
     if (s) return s;
     const frames: Sprite[] = [];
-    for (let i = 0; i < WALK_FRAMES; i++) frames.push(edged(paintEnemyFrame(kind, i)));
+    for (let i = 0; i < WALK_FRAMES; i++) frames.push(edged(paintEnemyFrame(kind, i), 'rgba(250,240,210,0.16)', 0.35));
     s = {
       frames,
       flash: frames.map((f) => tinted(f, '#ffffff', 0.85)),
@@ -335,7 +310,7 @@ export class SpriteCache {
     const key = `${kind}:${tier}:${a}:${b}`;
     let c = this.towers.get(key);
     if (!c) {
-      c = drawTowerSprite(kind, tier, a, b);
+      c = edged(drawTowerSprite(kind, tier, a, b), 'rgba(27,18,14,0.9)', 0.55);
       this.towers.set(key, c);
     }
     return c;
@@ -359,8 +334,8 @@ export class SpriteCache {
   }
 
   guardian(big: boolean): Sprite {
-    if (big) return (this.treantSprite ??= paintTreant());
-    return (this.wardenSprite ??= paintWarden());
+    if (big) return (this.treantSprite ??= edged(paintTreant(), 'rgba(27,18,14,0.9)', 0.55));
+    return (this.wardenSprite ??= edged(paintWarden(), 'rgba(250,240,210,0.16)', 0.35));
   }
 
   crown(): Sprite {
@@ -368,7 +343,7 @@ export class SpriteCache {
   }
 
   keep(): Sprite {
-    return (this.keepSprite ??= paintKeep());
+    return (this.keepSprite ??= edged(paintKeep(), 'rgba(27,18,14,0.9)', 0.55));
   }
 
   /** Data URL of a sprite for DOM images (HUD, inspector, codex). */

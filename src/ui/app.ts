@@ -40,6 +40,28 @@ export class App {
     const unlockAudio = (): void => audio.ensure();
     window.addEventListener('pointerdown', unlockAudio);
     window.addEventListener('keydown', unlockAudio);
+    // Registered before any game session, so it runs first and can swallow the key.
+    window.addEventListener('keydown', (e) => this.onEscape(e));
+  }
+
+  private modalStack: { close: () => void; onEscape: (() => void) | null }[] = [];
+
+  /** Esc closes the top popup, otherwise backs out of the current screen. Battles handle their own Esc. */
+  private onEscape(e: KeyboardEvent): void {
+    if (e.key !== 'Escape') return;
+    const top = this.modalStack[this.modalStack.length - 1];
+    if (top) {
+      if (top.onEscape) top.onEscape();
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
+    if (this.current === 'game' || this.current === 'menu') return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    audio.play('click');
+    if (this.current === 'overworld') this.show('menu');
+    else this.back();
   }
 
   modifiers(): Modifiers {
@@ -150,9 +172,20 @@ export class App {
 
   // ---------- modals ----------
 
-  modal(build: (close: () => void) => HTMLElement, dismissable = true): () => void {
+  /**
+   * Opens a popup. Esc runs `onEscape` when given, else closes a dismissable popup;
+   * a popup that is neither ignores Esc.
+   */
+  modal(build: (close: () => void) => HTMLElement, dismissable = true, onEscape?: () => void): () => void {
     const back = h('div', { class: 'modal-back' });
-    const close = (): void => back.remove();
+    const entry = { close: (): void => {}, onEscape: null as (() => void) | null };
+    const close = (): void => {
+      back.remove();
+      this.modalStack = this.modalStack.filter((m) => m !== entry);
+    };
+    entry.close = close;
+    entry.onEscape = onEscape ?? (dismissable ? close : null);
+    this.modalStack.push(entry);
     const box = build(close);
     box.classList.add('modal', 'panel');
     back.append(box);

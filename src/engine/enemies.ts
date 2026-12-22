@@ -43,7 +43,7 @@ export function spawnEnemy(w: World, kind: EnemyKind, wave: number, opts: SpawnO
   e.jx = w.rng.range(-5, 5);
   e.jy = w.rng.range(-5, 5);
   // initial ability timers
-  e.abilT = kind === 'necromancer' ? 3 : kind === 'cultist' ? 3 : def.boss ? 5 : 0;
+  e.abilT = kind === 'necromancer' ? 3 : kind === 'cultist' ? 3 : kind === 'shaman' ? 2 : def.boss ? 5 : 0;
   e.abil2T = def.boss ? 8 : 0;
   e.phaseCd = 2 + w.rng.range(0, 3);
 
@@ -134,6 +134,17 @@ function abilities(w: World, e: Enemy, dt: number): void {
           o.hp = Math.min(o.maxHp, o.hp + o.maxHp * 0.06);
         }
         w.emit({ t: 'heal', x: e.x, y: e.y });
+      }
+      break;
+    case 'shaman':
+      if ((e.abilT -= dt) <= 0) {
+        e.abilT = 5;
+        e.castT = 0.6;
+        for (const o of w.queryEnemies(e.x, e.y, 72)) {
+          if (!o.alive || o.boss) continue;
+          o.shield = Math.max(o.shield, o.maxHp * 0.15);
+        }
+        w.emit({ t: 'ward', x: e.x, y: e.y });
       }
       break;
     case 'wraith':

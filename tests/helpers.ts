@@ -74,7 +74,7 @@ function coverage(pts: { x: number; y: number }[], tx: number, ty: number, range
 const BOT_ORDER: TowerKind[] = ['watchtower', 'watchtower', 'frostweaver', 'mortar', 'arcane', 'watchtower', 'mortar', 'arcane', 'frostweaver', 'arcane'];
 const BOT_ORDER_ADV: TowerKind[] = ['watchtower', 'frostweaver', 'stormcaller', 'mortar', 'arcane', 'alchemist', 'watchtower', 'stormcaller', 'paladin', 'arcane'];
 /** Skill nodes a player would plausibly own when reaching each map. */
-export const BOT_NODES: string[][] = [[], [], ['g_storm'], ['g_storm', 'g_alch', 't_gold1'], ['g_storm', 'g_alch', 'g_pal', 't_gold1', 'a_speed'], ['g_storm', 'g_alch', 'g_pal', 't_gold1', 't_gold2', 'a_speed', 'a_range', 'g_champ2']];
+export const BOT_NODES: string[][] = [[], [], ['g_storm'], ['g_storm', 'g_alch', 't_gold1'], ['g_storm', 'g_alch', 'g_pal', 't_gold1', 'a_speed'], ['g_storm', 'g_alch', 'g_pal', 't_gold1', 't_gold1', 'a_speed', 'a_range', 'g_champ2']];
 
 /** A simple scripted player: alternates between building on high-coverage tiles and upgrading. */
 /** 'even' upgrades the weakest tower first; 'focus' pours gold into the top damage dealers. */

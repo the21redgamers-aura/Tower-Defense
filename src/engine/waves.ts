@@ -23,7 +23,7 @@ export interface WavePlan {
 
 const SIEGE: ReadonlySet<EnemyKind> = new Set<EnemyKind>(['orc', 'golem', 'ogre', 'necromancer', 'arachna', 'malakor', 'dreadlord']);
 const DEFAULT_INTRO: Partial<Record<EnemyKind, number>> = {
-  goblin: 1, dreadhound: 3, orc: 6, wraith: 8, gargoyle: 10, cultist: 12, necromancer: 14, golem: 16, ogre: 18,
+  goblin: 1, dreadhound: 3, orc: 6, wraith: 8, gargoyle: 10, cultist: 12, shaman: 13, necromancer: 14, golem: 16, ogre: 18,
 };
 const BOSS_ROTATION: readonly BossKind[] = ['arachna', 'malakor', 'dreadlord'];
 export const MAX_ENEMIES_PER_WAVE = 260;

@@ -29,6 +29,7 @@ const PATHS = {
   flag: '<path d="M6 21V4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M6 4.5c4-2 7 2 12 0v8c-5 2-8-2-12 0z" fill="currentColor"/>',
   tree: '<path d="M12 2.5 6 11h3l-4 6h14l-4-6h3z" fill="currentColor"/><path d="M12 17v4.5" stroke="currentColor" stroke-width="2.2"/>',
   coins: '<ellipse cx="9" cy="15" rx="6" ry="3" fill="currentColor"/><ellipse cx="9" cy="12" rx="6" ry="3" fill="currentColor" opacity=".85"/><ellipse cx="15" cy="9" rx="6" ry="3" fill="currentColor"/>',
+  bulb: '<path d="M12 2a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2zm-3 18h6v1a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1z" fill="currentColor"/>',
   spark: '<path d="m12 2 2 8 8 2-8 2-2 8-2-8-8-2 8-2z" fill="currentColor"/>',
   map: '<path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/><path d="M9 4v13.5M15 6.5V20" stroke="currentColor" stroke-width="1.5"/>',
   arrowUp: '<path d="M12 19V6M6 11l6-6 6 6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',

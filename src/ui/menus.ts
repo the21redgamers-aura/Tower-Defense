@@ -7,7 +7,7 @@ import { SKILL_NODES, type SkillBranch } from '../data/skillTree';
 import { TOWERS, buildCost } from '../data/towers';
 import { CHAMPION_COST } from '../engine/constants';
 import { sprites } from '../render/sprites';
-import { canBuySkill, mapCleared, mapUnlocked, shardsAvailable, shardsEarned } from '../save/schema';
+import { canBuySkill, mapCleared, mapUnlocked, sanitizeSkills, shardsAvailable, shardsEarned, skillRank } from '../save/schema';
 import { DIFFICULTIES, TOWER_KINDS, type EnemyKind, type MapMode, type TowerKind } from '../types';
 import type { App } from './app';
 import { clear, h, img } from './dom';
@@ -190,24 +190,50 @@ export function renderSkills(app: App, el: HTMLElement): void {
   for (const br of BRANCHES) {
     const col = h('div', { class: 'st-branch panel' }, h('h3', null, br.name));
     for (const n of SKILL_NODES.filter((s) => s.branch === br.id)) {
-      const owned = app.save.skills.includes(n.id) || app.save.settings.sandbox;
+      const sandbox = app.save.settings.sandbox;
+      const rank = sandbox ? n.ranks.length : skillRank(app.save, n.id);
+      const maxed = rank >= n.ranks.length;
       const chk = canBuySkill(app.save, n.id);
+      const multi = n.ranks.length > 1;
+      const pips = h('div', { class: 'st-pips' });
+      n.ranks.forEach((r, i) => pips.append(h('span', { class: `st-pip${i < rank ? ' on' : i === rank && chk.ok ? ' next' : ''}`, title: `Rank ${i + 1}: ${r.label} (${r.cost} shards)` })));
+      const next = n.ranks[rank];
       const btn = h('button', {
-        class: `st-node${owned ? ' owned' : chk.ok ? ' avail' : ''}`,
-        disabled: !owned && !chk.ok,
+        class: `st-node${maxed ? ' owned' : rank > 0 ? ' partial' : ''}${chk.ok ? ' avail' : ''}`,
+        disabled: !chk.ok && !maxed,
         onclick: () => {
-          if (owned || !canBuySkill(app.save, n.id).ok) return;
+          if (sandbox || !canBuySkill(app.save, n.id).ok) return;
           app.save.skills.push(n.id);
           app.persist();
           audio.play('upgrade');
           renderSkills(app, el);
         },
       },
-      h('span', { class: 'nm' }, owned ? icon('check') : null, n.name),
+      h('span', { class: 'nm' }, maxed ? icon('check') : null, n.name, multi ? h('span', { class: 'st-rank' }, `${rank}/${n.ranks.length}`) : null),
+      multi ? pips : null,
       h('span', null, n.desc),
-      h('span', { class: owned ? 'good cost' : 'gold cost' }, owned ? 'Owned' : icon('shard'), owned ? null : String(n.cost)),
-      !owned && !chk.ok ? h('span', { class: 'req' }, chk.reason) : null);
-      col.append(btn);
+      multi ? h('span', { class: 'st-ranks' }, ...n.ranks.map((r, i) => h('span', { class: i < rank ? 'got' : '' }, r.label))) : null,
+      maxed
+        ? h('span', { class: 'good cost' }, multi ? 'Maxed' : 'Owned')
+        : h('span', { class: 'gold cost' }, rank > 0 ? `Next: ${next?.label ?? ''} \u00b7 ` : '', icon('shard'), String(next?.cost ?? 0)),
+      !maxed && !chk.ok ? h('span', { class: 'req' }, chk.reason) : null);
+      // Refund just the top rank of this skill (respec all stays in the top bar).
+      if (rank > 0 && !sandbox) {
+        const undo = h('button', {
+          class: 'small ghost st-undo',
+          title: 'Refund the last rank of this skill',
+          onclick: (ev: Event) => {
+            ev.stopPropagation();
+            const i = app.save.skills.lastIndexOf(n.id);
+            if (i >= 0) app.save.skills.splice(i, 1);
+            app.save = sanitizeSkills(app.save);
+            app.persist();
+            audio.play('sell');
+            renderSkills(app, el);
+          },
+        }, '\u2212 1 rank');
+        col.append(h('div', { class: 'st-wrap' }, btn, undo));
+      } else col.append(h('div', { class: 'st-wrap' }, btn));
     }
     body.append(col);
   }

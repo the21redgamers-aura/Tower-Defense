@@ -33,6 +33,16 @@ export interface MatchConfig {
 
 export type MatchState = 'playing' | 'victory' | 'defeat';
 
+/** A player action, stamped with the tick it happened on, so a match can be replayed exactly. */
+export type Command =
+  | { k: 'build'; tick: number; kind: TowerKind; tx: number; ty: number }
+  | { k: 'upgrade'; tick: number; id: number; path: PathId | null }
+  | { k: 'sell'; tick: number; id: number }
+  | { k: 'mode'; tick: number; id: number; mode: TargetMode }
+  | { k: 'crown'; tick: number; id: number }
+  | { k: 'ability'; tick: number; slot: 0 | 1 }
+  | { k: 'call'; tick: number };
+
 export interface PlaceCheck {
   ok: boolean;
   reason: string;
@@ -82,6 +92,8 @@ export class World implements WaveHost {
   highestCleared = 0;
   floatingNumbers = true;
   activeMutators: MutatorId[] = [];
+  /** Every successful player command, in order. */
+  readonly log: Command[] = [];
 
   constructor(cfg: MatchConfig) {
     this.cfg = cfg;
@@ -164,6 +176,7 @@ export class World implements WaveHost {
   callNextWave(): number {
     if (this.state !== 'playing' || !this.waves.canCallEarly()) return -1;
     const bonus = earlyCallBonus(this.waves.countdown);
+    this.log.push({ k: 'call', tick: this.ticks });
     this.gold += bonus;
     this.waves.launch(this);
     return bonus;
@@ -209,6 +222,7 @@ export class World implements WaveHost {
     }
     const def = TOWERS[kind];
     const cost = buildCost(def);
+    this.log.push({ k: 'build', tick: this.ticks, kind, tx, ty });
     this.gold -= cost;
     const t = new Tower(this.nextId++, def, tx, ty, TILE);
     t.invested = cost;
@@ -239,6 +253,7 @@ export class World implements WaveHost {
       this.emit({ t: 'error', message: `Need ${opt.info.cost} gold` });
       return false;
     }
+    this.log.push({ k: 'upgrade', tick: this.ticks, id: t.id, path: opt.path });
     this.gold -= opt.info.cost;
     t.invested += opt.info.cost;
     if (t.def.family === 'linear') t.tier++;
@@ -259,6 +274,7 @@ export class World implements WaveHost {
   sell(t: Tower): number {
     if (this.state !== 'playing' || t.sold) return 0;
     const refund = this.sellValue(t);
+    this.log.push({ k: 'sell', tick: this.ticks, id: t.id });
     this.gold += refund;
     t.sold = true;
     for (const b of t.blockers) killBlocker(b);
@@ -273,6 +289,8 @@ export class World implements WaveHost {
   }
 
   setTargetMode(t: Tower, mode: TargetMode): void {
+    if (t.mode === mode) return;
+    this.log.push({ k: 'mode', tick: this.ticks, id: t.id, mode });
     t.mode = mode;
   }
 
@@ -281,11 +299,38 @@ export class World implements WaveHost {
   }
 
   crown(t: Tower): boolean {
-    return crownTower(this, t);
+    const ok = crownTower(this, t);
+    if (ok) this.log.push({ k: 'crown', tick: this.ticks, id: t.id });
+    return ok;
   }
 
   useAbility(slot: 0 | 1): boolean {
-    return useChampionAbility(this, slot);
+    const ok = useChampionAbility(this, slot);
+    if (ok) this.log.push({ k: 'ability', tick: this.ticks, slot });
+    return ok;
+  }
+
+  towerById(id: number): Tower | null {
+    for (const t of this.towers) if (t.id === id) return t;
+    return null;
+  }
+
+  /** Applies a recorded command. Returns false if it no longer applies. */
+  apply(c: Command): boolean {
+    switch (c.k) {
+      case 'build': return this.build(c.kind, c.tx, c.ty) !== null;
+      case 'call': return this.callNextWave() >= 0;
+      case 'ability': return this.useAbility(c.slot);
+      default: {
+        const t = this.towerById(c.id);
+        if (!t) return false;
+        if (c.k === 'upgrade') return this.upgrade(t, c.path);
+        if (c.k === 'sell') return this.sell(t) > 0;
+        if (c.k === 'crown') return this.crown(t);
+        this.setTargetMode(t, c.mode);
+        return true;
+      }
+    }
   }
 
   // ---------- simulation ----------
@@ -346,7 +391,7 @@ export class World implements WaveHost {
   private onWaveCleared(n: number): void {
     this.highestCleared = Math.max(this.highestCleared, n);
     const bonus = Math.round(waveBonus(n) * this.diff.goldMult);
-    const interest = this.mods.interest ? interestOn(this.gold) : 0;
+    const interest = this.mods.interest > 0 ? interestOn(this.gold, this.mods.interest, this.mods.interestCap) : 0;
     this.gold += bonus + interest;
     let heal = 0;
     for (const t of this.towers) heal += t.stats.livesPerWave;
