@@ -7,6 +7,7 @@ import { towerRange } from '../engine/towers';
 import type { World } from '../engine/world';
 import type { Biome, TowerKind, Vec } from '../types';
 import { Effects } from './effects';
+import { KeepFx } from './keepStates';
 import { drawSprite, softShadow, type Sprite } from './paint';
 import { sprites } from './sprites';
 import { BIOMES, animatedTiles, bakeTerrain, type AnimatedTile, type BiomePalette } from './tileset';
@@ -66,6 +67,7 @@ export class Renderer {
   private wispVersion = -1;
   private time = 0;
   private readonly drawables: Drawable[] = [];
+  private readonly keepFx = new KeepFx();
 
   constructor(readonly canvas: HTMLCanvasElement) {
     const ctx = canvas.getContext('2d', { alpha: false });
@@ -83,6 +85,7 @@ export class Renderer {
     const [kx, ky] = w.map.keep;
     this.keepPos = { x: (kx + 1) * TILE, y: (ky + 2) * TILE - 6 };
     this.wispVersion = -1;
+    this.keepFx.reset();
     this.effects.clear();
     this.ensureTerrain();
   }
@@ -142,6 +145,7 @@ export class Renderer {
   draw(w: World, alpha: number, view: ViewState, dt: number): void {
     this.time += dt;
     this.effects.update(dt);
+    this.keepFx.update(w, dt);
     const ctx = this.ctx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = true;
@@ -414,7 +418,10 @@ export class Renderer {
   private drawKeep(ctx: CanvasRenderingContext2D): void {
     const k = this.keepPos;
     if (!k) return;
-    drawSprite(ctx, sprites.keep(), k.x, k.y);
+    const [jx, jy] = this.keepFx.offset();
+    drawSprite(ctx, this.keepFx.sprite(sprites.keep()), k.x + jx, k.y + jy);
+    this.keepFx.drawCrystalShade(ctx, k.x + jx, k.y + jy);
+    this.keepFx.drawSmoke(ctx, k.x + jx, k.y + jy);
   }
 
   private drawTower(ctx: CanvasRenderingContext2D, w: World, t: Tower): void {
@@ -707,10 +714,11 @@ export class Renderer {
     ctx.globalCompositeOperation = 'lighter';
     const pulse = 0.8 + 0.2 * Math.sin(this.time * 2);
     if (this.keepPos) {
-      ctx.globalAlpha = 0.55 * pulse;
-      ctx.drawImage(sprites.glow('#7fe0ff'), this.keepPos.x - 36, this.keepPos.y - 136, 72, 72);
+      ctx.globalAlpha = Math.min(1, 0.55 * pulse * this.keepFx.crystalGlow());
+      ctx.drawImage(sprites.glow(this.keepFx.crystalColor()), this.keepPos.x - 36, this.keepPos.y - 136, 72, 72);
       ctx.globalAlpha = 0.18 + dark * 0.4;
       ctx.drawImage(sprites.glow('#ffd8a0'), this.keepPos.x - 60, this.keepPos.y - 70, 120, 90);
+      this.keepFx.drawLights(ctx, this.keepPos.x, this.keepPos.y, (c) => sprites.glow(c));
     }
     for (const a of this.anim) {
       if (a.kind === 'lava') {

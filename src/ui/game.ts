@@ -14,7 +14,6 @@ import { towerDps, towerRange, towerRate } from '../engine/towers';
 import { resonanceHint } from '../data/reactions';
 import { totalReactions } from '../engine/resonance';
 import { nextUpgrade, type PathId } from '../engine/upgrades';
-import { previewCounts } from '../engine/waves';
 import { World } from '../engine/world';
 import { advise, type Hint } from '../engine/advisor';
 import { Renderer, type Ghost } from '../render/renderer';
@@ -26,6 +25,7 @@ import { icon, starRow } from './icons';
 import { Herald } from './herald';
 import { BOON_BY_ID, CONSTELLATIONS, RARITY_NAME, REROLL_COST, type BoonDef } from '../data/boons';
 import { canRerollBoons } from '../engine/boons';
+import { IntelUi } from './intel';
 
 const MODE_NAMES: Record<TargetMode, string> = { first: 'First', last: 'Last', strongest: 'Strongest', closest: 'Closest' };
 const SPEEDS = [1, 2, 3] as const;
@@ -86,6 +86,7 @@ export class GameSession {
   private readonly herald: Herald;
   /** An Astral Boon draft is on screen: the simulation waits for the pick. */
   private drafting = false;
+  private readonly intel: IntelUi;
   /** Buttons whose enabled state depends on gold, refreshed every frame without rebuilding. */
   private gated: { el: HTMLButtonElement; ok: () => boolean }[] = [];
 
@@ -157,7 +158,8 @@ export class GameSession {
       this.champBar.append(btn);
     }
     this.hintCard = h('div', { class: 'hintcard' });
-    this.stage = h('div', { class: 'stage' }, this.backdrop, canvas, h('div', { class: 'overlay-top' }, this.bossBar, this.banner), this.champBar, this.hintCard, this.toastEl);
+    this.intel = new IntelUi(this.world);
+    this.stage = h('div', { class: 'stage' }, this.backdrop, canvas, h('div', { class: 'overlay-top' }, this.bossBar, this.banner), this.champBar, this.hintCard, this.toastEl, this.intel.el);
     this.herald = new Herald(this.world, () => this.app.save.settings.heraldSubtitles);
     this.stage.append(this.herald.el);
     this.side = h('div', { class: 'side' });
@@ -200,6 +202,7 @@ export class GameSession {
     for (const u of this.unbind) u();
     this.unbind.length = 0;
     this.ro?.disconnect();
+    this.intel.dispose();
     clear(this.el);
   }
 
@@ -243,6 +246,7 @@ export class GameSession {
       hint: this.hintMarker(),
     }, fxDt);
     this.stepHint();
+    this.intel.update(dt, this.paused || this.ended);
     this.updateHud(false);
     if (this.toastT > 0) {
       this.toastT -= dt;
@@ -258,6 +262,7 @@ export class GameSession {
     const s = this.app.save.settings;
     this.renderer.effects.handle(ev, { floatingText: s.floatingText, screenShake: s.screenShake });
     audio.onEvent(ev);
+    this.intel.onEvent(ev);
     switch (ev.t) {
       case 'waveStart': {
         const sub = [ev.boss ? `${ENEMIES[ev.boss].name} approaches!` : '', ...ev.mutators.map((m) => MUTATORS[m].name)].filter(Boolean).join(' · ');
@@ -273,7 +278,6 @@ export class GameSession {
         this.toast(ev.message, true);
         break;
       case 'leak':
-        this.toast(`${ENEMIES[ev.kind].name} reached the Keep! -${ev.lives} ${ev.lives === 1 ? 'life' : 'lives'}`, true);
         break;
       case 'bossAbility':
         this.showBanner(ev.name, ENEMIES[ev.kind].name);
@@ -588,11 +592,7 @@ export class GameSession {
       clear(this.hPreview);
       if (nextN > 0) {
         const plan = w.waves.plan(nextN);
-        this.hPreview.append(h('span', { class: 'muted' }, 'Next:'));
-        for (const c of previewCounts(plan)) {
-          const boss = ENEMIES[c.kind].boss;
-          this.hPreview.append(h('span', { class: `pv${c.elite ? ' elite' : ''}${boss ? ' boss' : ''}`, title: `${ENEMIES[c.kind].name}${c.elite ? ' (elite)' : ''}` }, img(sprites.enemyIcon(c.kind)), `${c.count}`));
-        }
+        this.intel.renderPreview(this.hPreview, plan);
         for (const m of plan.mutators) this.hPreview.append(h('span', { class: 'pv elite', title: MUTATORS[m].desc }, MUTATORS[m].name));
       }
     }
