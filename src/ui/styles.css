@@ -252,3 +252,12 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--gold); }
 @media (orientation: portrait) and (max-width: 700px) {
   .rotate-hint { display: flex; }
 }
+
+/* Herald: Brother Quill's speech scroll (lower-left, above the champion bar) */
+.herald { position: absolute; left: calc(var(--pad-x, 0px) + 8px); bottom: calc(var(--pad-y, 0px) + 64px); display: flex; align-items: center; gap: 8px; max-width: min(330px, 46%); padding: 6px 12px 6px 6px; background: linear-gradient(#efe0b8f2, #d9c391f2); color: #2a1c10; border: 2px solid #3a2814; border-radius: 6px 14px 14px 6px; box-shadow: 0 6px 18px #000b, inset 0 0 14px #8a6a3040; pointer-events: none; opacity: 0; transform: translateY(6px); transition: opacity 0.35s, transform 0.35s; z-index: 4; }
+.herald.show { opacity: 1; transform: none; }
+.hintcard.show:not(.top) ~ .herald { opacity: 0; }
+.herald-face { width: 46px; height: 46px; flex: none; filter: drop-shadow(0 2px 2px #0006); }
+.herald-body { min-width: 0; }
+.herald-name { font-family: var(--title); font-size: 10px; font-weight: 700; letter-spacing: 0.1em; color: #7a2a1c; text-transform: uppercase; }
+.herald-text { font-size: 14px; line-height: 1.25; font-style: italic; min-height: 1.25em; }

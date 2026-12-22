@@ -368,7 +368,7 @@ export function renderSettings(app: App, el: HTMLElement): void {
     input.addEventListener('change', () => audio.play('coin'));
     return h('div', { class: 'set-row' }, h('label', null, label), input);
   };
-  const toggle = (label: string, key: 'muted' | 'floatingText' | 'screenShake' | 'showBriefings' | 'sandbox', note = ''): HTMLElement => {
+  const toggle = (label: string, key: 'muted' | 'floatingText' | 'screenShake' | 'showBriefings' | 'sandbox' | 'heraldSubtitles', note = ''): HTMLElement => {
     const input = h('input', { type: 'checkbox' });
     input.checked = s[key];
     input.addEventListener('change', () => {
@@ -392,6 +392,7 @@ export function renderSettings(app: App, el: HTMLElement): void {
           toggle('Floating damage & gold numbers', 'floatingText'),
           toggle('Screen shake', 'screenShake'),
           toggle('Show War Council briefings', 'showBriefings'),
+          toggle('Herald subtitles', 'heraldSubtitles', 'Show Brother Quill\'s lines as on-screen text.'),
           toggle('Sandbox / Unlock All', 'sandbox', 'Unlocks every map, tower and perk and grants +5000 starting gold. Progress still saves normally.'),
         ),
       ),

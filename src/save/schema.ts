@@ -20,6 +20,7 @@ export interface Settings {
   screenShake: boolean;
   sandbox: boolean;
   showBriefings: boolean;
+  heraldSubtitles: boolean;
 }
 
 export interface SaveV1 {
@@ -33,7 +34,7 @@ export interface SaveV1 {
 export type SaveData = SaveV1;
 
 export function defaultSettings(): Settings {
-  return { master: 0.8, sfx: 0.8, music: 0.5, voice: 0.9, muted: false, floatingText: true, screenShake: true, sandbox: false, showBriefings: true };
+  return { master: 0.8, sfx: 0.8, music: 0.5, voice: 0.9, muted: false, floatingText: true, screenShake: true, sandbox: false, showBriefings: true, heraldSubtitles: true };
 }
 
 export function defaultMapProgress(): MapProgress {
@@ -73,6 +74,7 @@ export function validateSettings(v: unknown): Settings {
     screenShake: bool(v.screenShake, d.screenShake),
     sandbox: bool(v.sandbox, d.sandbox),
     showBriefings: bool(v.showBriefings, d.showBriefings),
+    heraldSubtitles: bool(v.heraldSubtitles, d.heraldSubtitles),
   };
 }
 

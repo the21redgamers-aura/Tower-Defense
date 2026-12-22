@@ -21,6 +21,7 @@ import { TARGET_MODES, TOWER_KINDS, type Difficulty, type MapDef, type TargetMod
 import type { App } from './app';
 import { clear, h, img, setText } from './dom';
 import { icon, starRow } from './icons';
+import { Herald } from './herald';
 
 const MODE_NAMES: Record<TargetMode, string> = { first: 'First', last: 'Last', strongest: 'Strongest', closest: 'Closest' };
 const SPEEDS = [1, 2, 3] as const;
@@ -78,6 +79,7 @@ export class GameSession {
   private readonly champXp: HTMLElement;
   private readonly abilBtns: { btn: HTMLButtonElement; mask: HTMLElement; txt: HTMLElement; name: HTMLElement }[] = [];
   private previewKey = '';
+  private readonly herald: Herald;
   /** Buttons whose enabled state depends on gold, refreshed every frame without rebuilding. */
   private gated: { el: HTMLButtonElement; ok: () => boolean }[] = [];
 
@@ -150,6 +152,8 @@ export class GameSession {
     }
     this.hintCard = h('div', { class: 'hintcard' });
     this.stage = h('div', { class: 'stage' }, this.backdrop, canvas, h('div', { class: 'overlay-top' }, this.bossBar, this.banner), this.champBar, this.hintCard, this.toastEl);
+    this.herald = new Herald(this.world, () => this.app.save.settings.heraldSubtitles);
+    this.stage.append(this.herald.el);
     this.side = h('div', { class: 'side' });
     el.append(hud, h('div', { class: 'game-main' }, this.stage, this.side));
 
@@ -220,6 +224,7 @@ export class GameSession {
     if (!this.paused && !this.ended) this.alpha = this.loop.advance(dt);
     const evs = this.world.drainEvents();
     for (const ev of evs) this.onEvent(ev);
+    this.herald.frame(dt, evs, this.paused);
     if (!this.ended && this.world.state !== 'playing') this.finish();
     if (this.selected && this.selected.sold) this.deselect();
     const fxDt = this.paused ? 0 : Math.min(0.05, dt) * this.speed;
