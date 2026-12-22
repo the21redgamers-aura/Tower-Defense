@@ -14,6 +14,9 @@ import type { App } from './app';
 import { clear, h, img } from './dom';
 import { icon, starRow } from './icons';
 import { paintMenuScene, paintWorldMap } from './scenes';
+import { openDailyTrial } from './daily';
+import { KEEPER_NOTES } from '../data/bestiaryNotes';
+import { KEEPER_NOTE_KILLS, bestiaryCompletion, formatTime } from '../save/records';
 
 const MODE_LABEL: Record<MapMode, string> = { road: 'Road Defense', open: 'Open Swarm', hybrid: 'Hybrid Siege' };
 
@@ -50,6 +53,7 @@ export function renderMenu(app: App, el: HTMLElement): void {
       h('div', { class: 'menu-buttons' },
         h('button', { class: 'primary big', onclick: go(() => { app.overworldEndless = false; app.show('overworld', { returnTo: 'menu' }); }) }, icon('swords'), 'Campaign'),
         h('button', { class: 'big', onclick: go(() => { app.overworldEndless = true; app.show('overworld', { returnTo: 'menu' }); }) }, icon('infinity'), 'Endless Skirmish'),
+        h('button', { class: 'big', onclick: go(() => openDailyTrial(app)) }, icon('star'), 'Daily Astral Trial'),
         h('button', { class: 'big', onclick: go(() => app.show('skills', { returnTo: 'menu' })) }, icon('shard'), 'Astral Skill Tree'),
         h('button', { class: 'big', onclick: go(() => app.show('codex', { returnTo: 'menu' })) }, icon('book'), 'Codex & Bestiary'),
         h('button', { class: 'big', onclick: go(() => app.show('settings', { returnTo: 'menu' })) }, icon('gear'), 'Settings'),
@@ -108,6 +112,7 @@ export function renderOverworld(app: App, el: HTMLElement): void {
       ),
       h('div', { class: 'muted', style: 'font-size:12px' }, `Endless best: wave ${prog?.endlessBest ?? 0}`),
     );
+    side.append(recordsBlock(app, m.id));
     if (!unlocked) {
       side.append(h('p', { class: 'bad' }, `Clear ${MAPS[m.id - 1]?.name ?? 'the previous map'} to unlock.`));
       return;
@@ -124,7 +129,13 @@ export function renderOverworld(app: App, el: HTMLElement): void {
     side.append(diffRow, h('div', { class: 'muted', style: 'font-size:12px' }, DIFFICULTY[app.selectedDiff].blurb));
     const canEndless = endless || mapCleared(app.save, m.id) || app.save.settings.sandbox;
     if (!endless) {
-      side.append(h('button', { class: 'primary', onclick: () => beginBattle(app, m.id, false) }, icon('swords'), 'Begin Battle'));
+      const pur = h('input', { type: 'checkbox' });
+      pur.checked = app.purist;
+      pur.addEventListener('change', () => { app.purist = pur.checked; audio.play('click'); });
+      side.append(
+        h('label', { class: 'row muted purist-toggle', title: 'No skill-tree bonuses and no selling. Wins earn a purist crown on this map.' }, pur, icon('crown'), 'Purist (no skill tree, no selling)'),
+        h('button', { class: 'primary', onclick: () => beginBattle(app, m.id, false) }, icon('swords'), 'Begin Battle'),
+      );
     }
     side.append(h('button', {
       class: endless ? 'primary' : '',
@@ -151,7 +162,7 @@ function beginBattle(app: App, mapId: number, endless: boolean): void {
   audio.play('click');
   const m = MAPS[mapId];
   if (!m) return;
-  const start = (): void => app.startMatch(mapId, app.selectedDiff, endless);
+  const start = (): void => app.startMatch(mapId, app.selectedDiff, endless, !endless && app.purist ? { purist: true } : {});
   if (!app.save.settings.showBriefings) {
     start();
     return;
@@ -272,12 +283,18 @@ export function renderCodex(app: App, el: HTMLElement): void {
   for (const [id, name] of tabDefs) {
     tabs.append(h('button', { class: codexTab === id ? 'active small' : 'small', onclick: () => { codexTab = id; codexSel = ''; renderCodex(app, el); } }, name));
   }
-  const entries: { id: string; name: string; icon: string; show: () => void }[] = [];
+  const entries: { id: string; name: string; icon: string; unseen?: boolean; show: () => void }[] = [];
   if (codexTab === 'towers') {
     for (const k of TOWER_KINDS) entries.push({ id: k, name: TOWERS[k].name, icon: sprites.towerIcon(k, 5, k === 'thornward' || k === 'stormcaller' || k === 'alchemist' || k === 'paladin' ? 4 : 0, 2), show: () => towerDetail(detail, k) });
   } else if (codexTab === 'enemies' || codexTab === 'bosses') {
     const kinds = (Object.keys(ENEMIES) as EnemyKind[]).filter((k) => ENEMIES[k].boss === (codexTab === 'bosses'));
-    for (const k of kinds) entries.push({ id: k, name: ENEMIES[k].name, icon: sprites.enemyIcon(k), show: () => enemyDetail(detail, k) });
+    const best = app.save.records.bestiary;
+    const sandbox = app.save.settings.sandbox;
+    for (const k of kinds) {
+      const seen = sandbox || !!best[k]?.seen;
+      entries.push({ id: k, name: seen ? ENEMIES[k].name : '???', icon: sprites.enemyIcon(k), unseen: !seen, show: () => enemyDetail(detail, k, seen, best[k]?.kills ?? 0) });
+    }
+    list.append(h('div', { class: 'cx-complete' }, `Bestiary ${Math.round(bestiaryCompletion(app.save.records) * 100)}% complete`));
   } else if (codexTab === 'status') {
     for (const s of STATUS_INFO) entries.push({ id: s.id, name: s.name, icon: sprites.statusIcon(s.icon), show: () => {
       clear(detail);
@@ -304,7 +321,7 @@ export function renderCodex(app: App, el: HTMLElement): void {
     } });
   }
   for (const e of entries) {
-    list.append(h('button', { class: codexSel === e.id ? 'active' : '', onclick: () => { codexSel = e.id; audio.play('click'); renderCodex(app, el); } }, img(e.icon), e.name));
+    list.append(h('button', { class: codexSel === e.id ? 'active' : '', onclick: () => { codexSel = e.id; audio.play('click'); renderCodex(app, el); } }, img(e.icon, e.unseen ? 'silhouette' : undefined), e.name));
   }
   const cur = entries.find((e) => e.id === codexSel) ?? entries[0];
   cur?.show();
@@ -347,9 +364,18 @@ function towerDetail(d: HTMLElement, k: TowerKind): void {
   def.abilities.forEach((a, i) => d.append(h('div', { class: 'cx-tier' }, h('b', null, `${i === 0 ? 'Q' : 'W'}: ${a.name}`), ` (${a.cooldown}s): ${a.desc}`)));
 }
 
-function enemyDetail(d: HTMLElement, k: EnemyKind): void {
+function enemyDetail(d: HTMLElement, k: EnemyKind, seen = true, kills = 0): void {
   clear(d);
   const e = ENEMIES[k];
+  if (!seen) {
+    d.append(
+      img(sprites.enemyIcon(k), 'cx-portrait silhouette'),
+      h('h2', null, '???'),
+      h('p', { class: 'muted' }, 'Not yet encountered. Brother Quill keeps a blank page ready for this one.'),
+    );
+    return;
+  }
+  const note = KEEPER_NOTES[k];
   d.append(
     img(sprites.enemyIcon(k), 'cx-portrait'),
     h('h2', null, e.name),
@@ -365,6 +391,22 @@ function enemyDetail(d: HTMLElement, k: EnemyKind): void {
     ),
     h('p', null, h('b', { class: 'gold' }, 'Ability: '), e.ability),
     h('p', null, h('b', { class: 'good' }, 'Counters: '), e.counters),
+    h('div', { class: 'muted', style: 'font-size:12px' }, `Slain: ${kills}`),
+    kills >= KEEPER_NOTE_KILLS && note
+      ? h('blockquote', { class: 'keeper-note' }, h('div', { class: 'kn-head' }, icon('book'), "Keeper's note"), note)
+      : h('div', { class: 'keeper-note locked' }, icon('lock'), ` Slay ${Math.max(0, KEEPER_NOTE_KILLS - kills)} more to unlock Brother Quill's note.`),
+  );
+}
+
+function recordsBlock(app: App, mapId: number): HTMLElement {
+  const r = app.save.records.maps[mapId];
+  const crowns = DIFFICULTIES.filter((d) => r?.purist[d]).map((d) => DIFFICULTY[d].name);
+  if (!r || (r.bestLives === null && crowns.length === 0)) return h('div', { class: 'muted', style: 'font-size:12px' }, 'No victories recorded yet.');
+  return h('div', { class: 'records' },
+    h('span', { class: 'k' }, 'Most lives'), h('span', null, String(r.bestLives ?? '-')),
+    h('span', { class: 'k' }, 'Fastest'), h('span', null, r.fastest === null ? '-' : formatTime(r.fastest)),
+    h('span', { class: 'k' }, 'Fewest towers'), h('span', null, String(r.fewestTowers ?? '-')),
+    h('span', { class: 'k' }, 'Purist crowns'), h('span', { class: crowns.length ? 'gold' : '' }, crowns.length ? crowns.join(', ') : 'none'),
   );
 }
 

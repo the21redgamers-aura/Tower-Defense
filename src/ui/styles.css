@@ -339,3 +339,32 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--gold); }
 .intel-card.foe.boss { border-color: var(--bad); }
 .intel-card .ic-kicker { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.12em; color: var(--gold); }
 .intel-card.foe b { color: var(--gold); }
+
+/* Daily Astral Trial */
+.modal.daily { width: 560px; max-width: 95vw; display: flex; flex-direction: column; gap: 10px; }
+.modal.daily h2 { margin: 0; color: var(--gold); }
+.daily-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.daily-day { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; min-height: 0; }
+.daily-day .dd-wd { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+.daily-day .dd-n { font-family: var(--title); font-size: 18px; }
+.daily-day .dd-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--line2); }
+.daily-day.tried .dd-dot { background: var(--bad); }
+.daily-day.won { border-color: var(--gold2); }
+.daily-day svg { width: 12px; height: 12px; color: var(--gold); }
+.daily-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+.daily-card .dc-title { font-family: var(--title); font-size: 18px; color: var(--gold); }
+.dc-muts { font-size: 13px; line-height: 1.5; }
+.share-row { align-items: center; gap: 8px; }
+.share-code { font-family: ui-monospace, monospace; font-size: 13px; padding: 3px 8px; border-radius: 6px; background: #0006; border: 1px solid var(--line); user-select: all; }
+.result-notes { gap: 4px; font-size: 13px; text-align: center; }
+/* Bestiary + records */
+img.silhouette { filter: brightness(0) drop-shadow(0 0 1px #a89c8699); opacity: 0.75; }
+.cx-complete { font-size: 11px; color: var(--gold); text-align: center; padding: 4px 0 6px; letter-spacing: 0.05em; }
+.keeper-note { margin: 10px 0 0; padding: 10px 12px; border-left: 3px solid var(--gold2); background: linear-gradient(#efe0b81a, #efe0b80a); font-style: italic; line-height: 1.5; }
+.keeper-note .kn-head { font-style: normal; font-family: var(--title); font-size: 12px; color: var(--gold); margin-bottom: 4px; display: flex; gap: 5px; align-items: center; }
+.keeper-note.locked { font-style: normal; color: var(--muted); font-size: 12px; border-left-color: var(--line2); }
+.keeper-note svg { width: 13px; height: 13px; }
+.records { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 12px; padding: 6px 8px; border-radius: 6px; background: #0003; }
+.records .k { color: var(--muted); }
+.purist-toggle { font-size: 12px; gap: 6px; cursor: pointer; }
+.purist-toggle svg { width: 14px; height: 14px; color: var(--gold); }

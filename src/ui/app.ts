@@ -6,6 +6,7 @@ import { browserStore, loadSave, resetSave, writeSave, type KeyValueStore } from
 import type { Difficulty } from '../types';
 import { clear, h } from './dom';
 import { GameSession } from './game';
+import type { MatchOptions } from './matchTracker';
 import { renderCodex, renderMenu, renderOverworld, renderSettings, renderSkills } from './menus';
 
 export type ScreenId = 'menu' | 'overworld' | 'skills' | 'codex' | 'settings' | 'game';
@@ -18,6 +19,8 @@ export class App {
   current: ScreenId = 'menu';
   session: GameSession | null = null;
   overworldEndless = false;
+  /** Purist toggle on the world-map side panel. */
+  purist = false;
   selectedMap = 0;
   selectedDiff: Difficulty = 'apprentice';
   private returnTo: ScreenId = 'menu';
@@ -113,7 +116,7 @@ export class App {
     if (to === 'game' && this.session) this.session.onReturnFromMenu();
   }
 
-  startMatch(mapId: number, diff: Difficulty, endless: boolean): void {
+  startMatch(mapId: number, diff: Difficulty, endless: boolean, opts: MatchOptions = {}): void {
     this.endSession();
     const map = MAPS[mapId];
     if (!map) return;
@@ -121,7 +124,7 @@ export class App {
     this.selectedDiff = diff;
     const el = this.screens.game;
     clear(el);
-    this.session = new GameSession(this, el, map, diff, endless);
+    this.session = new GameSession(this, el, map, diff, endless, opts);
     this.show('game');
   }
 

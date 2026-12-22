@@ -2,6 +2,7 @@ import { DIFFICULTY } from '../data/difficulty';
 import { MAPS } from '../data/maps';
 import { LEGACY_SKILL_IDS, SKILL_BY_ID, SKILL_NODES, maxRank, skillCostUpTo } from '../data/skillTree';
 import { DIFFICULTIES, type Difficulty } from '../types';
+import { dailyClears, defaultRecords, validateRecords, type Records } from './records';
 
 export const SAVE_VERSION = 1;
 
@@ -29,6 +30,8 @@ export interface SaveV1 {
   maps: MapProgress[];
   settings: Settings;
   seenEpilogue: boolean;
+  /** Daily Trials, bestiary and per-map personal bests. Absent in older saves (defaults). */
+  records: Records;
 }
 
 export type SaveData = SaveV1;
@@ -42,7 +45,7 @@ export function defaultMapProgress(): MapProgress {
 }
 
 export function defaultSave(): SaveV1 {
-  return { version: 1, skills: [], maps: MAPS.map(() => defaultMapProgress()), settings: defaultSettings(), seenEpilogue: false };
+  return { version: 1, skills: [], maps: MAPS.map(() => defaultMapProgress()), settings: defaultSettings(), seenEpilogue: false, records: defaultRecords() };
 }
 
 // ---------- runtime validation (never trusts stored data) ----------
@@ -104,7 +107,7 @@ export function validateSave(v: unknown): SaveV1 {
   }
   const skills: string[] = [];
   for (const [id, n] of counts) for (let i = 0; i < n; i++) skills.push(id);
-  const save: SaveV1 = { version: 1, skills, maps, settings: validateSettings(v.settings), seenEpilogue: bool(v.seenEpilogue, false) };
+  const save: SaveV1 = { version: 1, skills, maps, settings: validateSettings(v.settings), seenEpilogue: bool(v.seenEpilogue, false), records: validateRecords(v.records) };
   return sanitizeSkills(save);
 }
 
@@ -134,6 +137,7 @@ export function shardsEarned(save: SaveV1): number {
     for (const k of DIFFICULTIES) n += m.stars[k] * DIFFICULTY[k].shardMult;
     n += Math.floor(m.endlessBest / 10);
   }
+  n += dailyClears(save.records);
   return n;
 }
 

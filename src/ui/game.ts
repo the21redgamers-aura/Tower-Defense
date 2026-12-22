@@ -26,6 +26,7 @@ import { Herald } from './herald';
 import { BOON_BY_ID, CONSTELLATIONS, RARITY_NAME, REROLL_COST, type BoonDef } from '../data/boons';
 import { canRerollBoons } from '../engine/boons';
 import { IntelUi } from './intel';
+import { commitMatchEnd, matchConfigFor, MatchTracker, type MatchOptions } from './matchTracker';
 
 const MODE_NAMES: Record<TargetMode, string> = { first: 'First', last: 'Last', strongest: 'Strongest', closest: 'Closest' };
 const SPEEDS = [1, 2, 3] as const;
@@ -61,6 +62,9 @@ export class GameSession {
   private bannerT = 0;
   private lastTap = { t: 0, tx: -1, ty: -1 };
   private readonly ro: ResizeObserver | null;
+  /** Bestiary / personal-best tracking for this match. */
+  private readonly tracker = new MatchTracker();
+  private resultNotes: HTMLElement | null = null;
   private readonly unbind: (() => void)[] = [];
 
   // HUD refs
@@ -96,14 +100,14 @@ export class GameSession {
     readonly map: MapDef,
     readonly diff: Difficulty,
     readonly endless: boolean,
+    readonly opts: MatchOptions = {},
   ) {
     this.el = el;
     this.world = new World({
       map,
       difficulty: diff,
       endless,
-      seed: (Date.now() ^ (map.id * 7919)) >>> 0,
-      mods: app.modifiers(),
+      ...matchConfigFor(app, opts, (Date.now() ^ (map.id * 7919)) >>> 0),
     });
     this.world.floatingNumbers = app.save.settings.floatingText;
     this.loop = new FixedLoop(() => this.world.tick());
@@ -234,6 +238,7 @@ export class GameSession {
     const evs = this.world.drainEvents();
     for (const ev of evs) this.onEvent(ev);
     this.herald.frame(dt, evs, this.paused);
+    this.tracker.observe(this.world);
     if (!this.ended && this.world.state !== 'playing') this.finish();
     if (!this.ended && !this.drafting && this.world.boons.draft) this.openDraft();
     if (this.selected && this.selected.sold) this.deselect();
@@ -259,6 +264,7 @@ export class GameSession {
   }
 
   private onEvent(ev: GameEvent): void {
+    this.tracker.onEvent(ev);
     const s = this.app.save.settings;
     this.renderer.effects.handle(ev, { floatingText: s.floatingText, screenShake: s.screenShake });
     audio.onEvent(ev);
@@ -539,6 +545,10 @@ export class GameSession {
   private sellSelected(): void {
     const t = this.selected;
     if (!t || t.sold) return;
+    if (this.opts.purist) {
+      this.toast('Purist: towers cannot be sold', true);
+      return;
+    }
     this.world.sell(t);
     this.selected = null;
     this.sideDirty = true;
@@ -756,7 +766,7 @@ export class GameSession {
     }
 
     side.append(
-      h('button', { class: 'danger', title: 'Sell (Backspace/Delete)', onclick: () => this.sellSelected() }, `Sell for ${w.sellValue(t)}g`),
+      this.opts.purist ? h('button', { class: 'danger', disabled: true, title: 'Purist runs cannot sell' }, 'Selling disabled (Purist)') : h('button', { class: 'danger', title: 'Sell (Backspace/Delete)', onclick: () => this.sellSelected() }, `Sell for ${w.sellValue(t)}g`),
       h('button', { class: 'small', onclick: () => this.deselect() }, 'Close (Esc)'),
     );
   }
@@ -871,14 +881,15 @@ export class GameSession {
         h('button', { class: 'primary', onclick: resume }, icon('play'), 'Resume'),
         h('button', { onclick: () => { close(); this.app.show('settings', { returnTo: 'game' }); } }, icon('gear'), 'Settings'),
         h('button', { onclick: () => { close(); this.app.show('codex', { returnTo: 'game' }); } }, icon('book'), 'Codex'),
-        h('button', { onclick: () => { close(); this.app.startMatch(this.map.id, this.diff, this.endless); } }, icon('refresh'), 'Restart'),
+        h('button', { onclick: () => { close(); this.app.startMatch(this.map.id, this.diff, this.endless, this.opts); } }, icon('refresh'), 'Restart'),
         h('button', { class: 'danger', onclick: () => { close(); this.quit(); } }, icon('close'), 'Quit to Map'),
       );
     }, false, () => resume());
   }
 
   private quit(): void {
-    if (this.endless && !this.ended) this.recordEndless();
+    if (this.endless && !this.ended && !this.opts.daily) this.recordEndless();
+    this.tracker.commitBestiary(this.app);
     this.app.quitToMap();
   }
 
@@ -897,12 +908,16 @@ export class GameSession {
     const won = w.state === 'victory';
     let shards = 0;
     let starCount = 0;
-    if (this.endless) shards = this.recordEndless();
+    if (this.opts.daily) shards = 0;
+    else if (this.endless) shards = this.recordEndless();
     else if (won) {
       starCount = starsFor(w.lives, w.maxLives);
       shards = this.app.recordVictory(this.map.id, this.diff, starCount);
     }
-    const isFinale = won && !this.endless && this.map.id === MAPS.length - 1;
+    const extra = commitMatchEnd(this.app, { mapId: this.map.id, diff: this.diff, endless: this.endless, won, opts: this.opts, world: w, tracker: this.tracker });
+    shards += extra.shards;
+    this.resultNotes = extra.notes;
+    const isFinale = won && !this.endless && !this.opts.daily && this.map.id === MAPS.length - 1;
     window.setTimeout(() => this.showResults(won, starCount, shards, isFinale), 900);
   }
 
@@ -922,13 +937,16 @@ export class GameSession {
           h('span', { class: 'k' }, 'Shards gained'), h('span', { class: 'gold' }, icon('shard'), ` ${shards}`),
         ),
         this.endless ? h('div', { class: 'muted', style: 'text-align:center' }, `Personal best: wave ${this.app.save.maps[this.map.id]?.endlessBest ?? 0}`) : null,
+        this.resultNotes,
         !won && !this.endless ? h('p', { class: 'muted' }, 'Tip: check the Codex for enemy counters, and spend Astral Shards in the Skill Tree.') : null,
       );
       const row = h('div', { class: 'row' });
-      row.append(h('button', { onclick: () => { close(); this.app.startMatch(this.map.id, this.diff, this.endless); } }, icon('refresh'), 'Retry'));
-      if (won && !this.endless) row.append(h('button', { onclick: () => { close(); this.app.startMatch(this.map.id, this.diff, true); } }, icon('infinity'), 'Continue in Endless'));
+      row.append(h('button', { onclick: () => { close(); this.app.startMatch(this.map.id, this.diff, this.endless, this.opts); } }, icon('refresh'), 'Retry'));
+      if (won && !this.endless && !this.opts.daily) row.append(h('button', { onclick: () => { close(); this.app.startMatch(this.map.id, this.diff, true); } }, icon('infinity'), 'Continue in Endless'));
       row.append(h('div', { class: 'spacer' }));
-      if (won && nextMap && !this.endless) {
+      if (this.opts.daily) {
+        row.append(h('button', { class: 'primary', onclick: () => { close(); this.app.endSession(); this.app.show('menu'); } }, icon('back'), 'Main Menu'));
+      } else if (won && nextMap && !this.endless) {
         row.append(h('button', { class: 'primary', onclick: () => { close(); this.app.selectedMap = nextMap.id; this.app.quitToMap(); } }, 'Next Map', icon('next')));
       } else {
         row.append(h('button', { class: 'primary', onclick: () => { close(); this.app.quitToMap(); } }, icon('map'), 'World Map'));

@@ -1,0 +1,38 @@
+import type { EnemyKind } from '../types';
+
+/**
+ * Keeper's notes from Brother Quill, scribe-knight and chronicler of the Astral Keep.
+ * Unlocked in the Bestiary after enough of the creature has been slain.
+ */
+export const KEEPER_NOTES: Readonly<Record<EnemyKind, string>> = {
+  goblin:
+    'Goblin Skitterer: I have counted them for forty winters and the count has never once been finished. They steal spoons. Not silver spoons. All spoons. I now eat my porridge with a quill, which explains the porridge on the ledgers.',
+  dreadhound:
+    'Dreadhound: does not fetch, does not sit, and the moment you strike it, it runs faster. A lesson in there about kicking problems. I have chosen not to learn it.',
+  orc:
+    'Ironbound Orc: rivets its armour on while still wearing it. Bravery or stupidity? I asked one. It ate my ink pot. I record the answer as "both."',
+  wraith:
+    'Shadow Wraith: drifts through walls, slows, freezes and, on one occasion, through a sermon. It is the only member of the congregation who never complained of its length.',
+  necromancer:
+    'Bone Necromancer: raises the dead, which is rude, and raises them badly, which is ruder. I have seen his work. The skeletons have the posture of men who have spent a lifetime writing ledgers. I take this personally.',
+  skeleton:
+    'Skeleton Walker: patient, tireless, and very poorly informed about current events. One asked me who the king was. I told it. It seemed disappointed. So are we all, friend.',
+  cultist:
+    'Blood Cultist: patches up its fellows mid-battle, which would be admirable in a better cause, then flees from a goose. I keep a goose by the scriptorium now. Her name is Sister Honk and she has more kills than I do.',
+  shaman:
+    'Hexbark Shaman: talks to trees. Trees, regrettably, talk back, and now wrap its friends in bark like a mother tucking in a cold child. The elms by the west gate have become insufferable gossips. Shoot the shaman first.',
+  gargoyle:
+    'Gargoyle Flyer: was a drainspout on the old chapel until something woke it. Still drools rainwater when it dives. The Mortar crews cannot hit it and are very sore about it. Archers, however, find it a handsome target.',
+  ogre:
+    'Blight Ogre: smells of a bog that has given up. When it dies it bursts into three goblins, which raises questions about its diet that I am not brave enough to ask. I simply write "lunch?" in the margin and move on.',
+  golem:
+    'Runic Golem: the runes on its chest are a shopping list. I have translated them. "Rocks. More rocks. Feelings?" I did not expect the third item and I have not slept well since.',
+  spiderling:
+    'Broodling: one is a nuisance, ten is a crisis, a hundred is a Tuesday. I have checked my boots every morning for six years. I have found something every morning for six years.',
+  arachna:
+    'Broodqueen Arachna: mother of more children than the Keep has stones, and she remembers every one of their birthdays. Strangely, none of them ever remember hers. Hit her before she hosts another.',
+  malakor:
+    'Lich King Malakor: once the Royal Archivist. Yes, really. Misfiled one prophecy and never forgave himself, or anyone. Still raises his bones in tidy rows of four. A warning to all scribes: alphabetise, or become a lich.',
+  dreadlord:
+    'Abyssal Dreadlord: I tried to describe it and my quill snapped. I tried again with a sword and the sword snapped. Let the record show only this: it was very large, it was very angry, and we were very much braver than we felt.',
+};

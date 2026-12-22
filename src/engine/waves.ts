@@ -65,9 +65,11 @@ function compatibleSpawns(map: MapDef, kind: EnemyKind): number[] {
 }
 
 /** Deterministic wave composition. Same (map, difficulty, n, endless) always yields the same plan. */
-export function composeWave(map: MapDef, diff: Difficulty, n: number, endless: boolean): WavePlan {
+export function composeWave(map: MapDef, diff: Difficulty, n: number, endless: boolean, extraMutators: readonly MutatorId[] = []): WavePlan {
   const rng = new Rng(hashSeed('wave', map.id, diff, n, endless ? 1 : 0));
   const mutators = mutatorsFor(map, n, endless);
+  // Run-wide mutators (e.g. a Daily Trial) stack on top of the wave's own, without duplicates.
+  for (const m of extraMutators) if (!mutators.includes(m)) mutators.push(m);
   const mut = mutators.map((m) => MUTATORS[m]);
   const hpMult = mut.reduce((a, m) => a * m.hpMult, 1);
   const countMult = mut.reduce((a, m) => a * m.countMult, 1);
@@ -200,6 +202,7 @@ export class WaveManager {
     readonly endless: boolean,
     readonly gap: number,
     firstDelay: number,
+    private readonly extraMutators: readonly MutatorId[] = [],
   ) {
     this.countdown = firstDelay;
   }
@@ -220,7 +223,7 @@ export class WaveManager {
   plan(n: number): WavePlan {
     let p = this.plans.get(n);
     if (!p) {
-      p = composeWave(this.map, this.diff, n, this.endless);
+      p = composeWave(this.map, this.diff, n, this.endless, this.extraMutators);
       this.plans.set(n, p);
       if (this.plans.size > 64) {
         const firstKey = this.plans.keys().next().value;

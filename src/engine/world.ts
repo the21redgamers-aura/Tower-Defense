@@ -33,6 +33,12 @@ export interface MatchConfig {
   mods: Modifiers;
   /** Seconds before wave 1 auto-launches. */
   prepTime?: number;
+  /** Mutators applied to every wave of the run (Daily Trials). */
+  extraMutators?: readonly MutatorId[];
+  /** Multiplier on starting gold before rounding (Daily Trials). */
+  startGoldMult?: number;
+  /** Purist rule: towers cannot be sold. */
+  noSell?: boolean;
 }
 
 export type MatchState = 'playing' | 'victory' | 'defeat';
@@ -118,11 +124,11 @@ export class World implements WaveHost {
     for (const s of cfg.map.spawns) if (s.kind === 'portal') this.portalTiles.push(this.grid.idx(s.tx, s.ty));
     this.rng = new Rng(cfg.seed);
     this.boons = new BoonState(cfg.seed);
-    const startGold = (cfg.map.startGold + cfg.mods.startGold) * this.diff.goldMult;
+    const startGold = (cfg.map.startGold + cfg.mods.startGold) * this.diff.goldMult * (cfg.startGoldMult ?? 1);
     this.gold = Math.round(startGold / 10) * 10 + cfg.mods.sandboxGold;
     this.maxLives = this.diff.lives + cfg.mods.lives;
     this.lives = this.maxLives;
-    this.waves = new WaveManager(cfg.map, cfg.difficulty, cfg.endless, 14 * this.diff.waveGap, cfg.prepTime ?? 25);
+    this.waves = new WaveManager(cfg.map, cfg.difficulty, cfg.endless, 14 * this.diff.waveGap, cfg.prepTime ?? 25, cfg.extraMutators ?? []);
   }
 
   emit(e: GameEvent): void {
@@ -285,7 +291,7 @@ export class World implements WaveHost {
   }
 
   sell(t: Tower): number {
-    if (this.state !== 'playing' || t.sold) return 0;
+    if (this.state !== 'playing' || t.sold || this.cfg.noSell) return 0;
     const refund = this.sellValue(t);
     this.log.push({ k: 'sell', tick: this.ticks, id: t.id });
     this.gold += refund;
