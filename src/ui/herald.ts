@@ -221,6 +221,8 @@ export class Herald {
   private wavesStarted = 0;
   private started = false;
   private built = false;
+  private shrineTold = false;
+  private telegraphTold = 0;
   private lowWarned = false;
   private ended = false;
   /** Subtitle state. */
@@ -314,6 +316,18 @@ export class Herald {
       case 'sell':
         this.idleT = 0;
         this.trigger('towerSold');
+        break;
+      case 'shrineReady':
+        if (!this.shrineTold) {
+          this.shrineTold = true;
+          this.trigger('shrineReady');
+        }
+        break;
+      case 'bossTelegraph':
+        if (this.telegraphTold < 2) {
+          this.telegraphTold++;
+          this.trigger('bossTelegraph');
+        }
         break;
       case 'upgrade':
       case 'ability':

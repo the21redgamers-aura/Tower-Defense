@@ -463,6 +463,10 @@ export class AudioEngine {
       case 'defeat': this.play('defeat'); break;
       case 'error': this.play('error'); break;
       case 'reaction': this.play('reaction'); break;
+      case 'shrine': this.play('shrine'); break;
+      case 'shrineReady': this.play('shrine', { vol: 0.5, rate: 1.25 }); break;
+      case 'bossTelegraph': this.play('error', { rate: 0.7 }); break;
+      case 'mirror': this.play('zap', { vol: 0.4, rate: 1.6 }); break;
       default: break;
     }
   }

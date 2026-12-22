@@ -25,7 +25,9 @@ export type EnemyKind =
   | 'spiderling'
   | 'arachna'
   | 'malakor'
-  | 'dreadlord';
+  | 'dreadlord'
+  | 'mirrorwisp'
+  | 'lanternbearer';
 export type BossKind = 'arachna' | 'malakor' | 'dreadlord';
 export type EnemyTag = 'undead' | 'dark' | 'beast' | 'construct' | 'humanoid';
 
@@ -219,6 +221,8 @@ export interface MapDef {
   budgetMult: number;
   briefing: string;
   overworld: readonly [number, number];
+  /** Moon Shrines: 1x1 unbuildable tiles that charge and grant a one-off boon. */
+  shrines?: readonly (readonly [number, number])[];
 }
 
 export interface Vec {

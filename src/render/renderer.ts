@@ -3,6 +3,8 @@ import { COLS, TILE, WORLD_H, WORLD_W } from '../engine/constants';
 import type { Grid } from '../engine/grid';
 import type { Blocker, Enemy, Projectile, Tower, Zone } from '../engine/entities';
 import { bestNeighbor } from '../engine/flowfield';
+import { SHRINE_CHARGE_TIME, type Shrine } from '../engine/shrines';
+import { WIND_UP } from '../engine/telegraph';
 import { towerRange } from '../engine/towers';
 import type { World } from '../engine/world';
 import type { Biome, TowerKind, Vec } from '../types';
@@ -164,6 +166,9 @@ export class Renderer {
       this.drawWisps(ctx);
     }
     for (const z of w.zones.active) if (z.active) this.drawZone(ctx, z);
+    for (const sh of w.shrines.list) this.drawShrine(ctx, sh);
+    for (const e of w.enemies) if (e.alive && e.windT > 0) this.drawWindUp(ctx, e, alpha);
+    for (const e of w.enemies) if (e.alive && e.kind === 'lanternbearer') this.drawLanternPool(ctx, e, alpha);
 
     const ringTower = view.selected ?? view.hoverTower;
     if (ringTower && !ringTower.sold) this.drawRange(ctx, ringTower.x, ringTower.y, towerRange(w, ringTower), true);
@@ -194,7 +199,109 @@ export class Renderer {
     if (view.hint) this.drawHint(ctx, view.hint);
     if (view.ghost && !view.ghost.ok && view.ghost.reason) this.drawGhostReason(ctx, view.ghost);
     this.effects.drawText(ctx);
+    if (w.shrines.slowT > 0) this.drawHush(ctx, w.shrines.slowT);
     this.effects.drawFlash(ctx);
+  }
+
+  /** A Moon Shrine: a small stone plinth holding a crescent crystal, ringed by its charge. */
+  private drawShrine(ctx: CanvasRenderingContext2D, s: Shrine): void {
+    const f = Math.min(1, s.charge / SHRINE_CHARGE_TIME);
+    const ready = f >= 1;
+    const t = this.time;
+    softShadow(ctx, s.x, s.y + 9, 12, 4, 0.45);
+    // plinth
+    ctx.fillStyle = '#5d5a66';
+    ctx.strokeStyle = '#1b120e';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(s.x - 10, s.y + 1, 20, 8, 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#7d7a88';
+    ctx.beginPath();
+    ctx.roundRect(s.x - 7, s.y - 4, 14, 6, 1.5);
+    ctx.fill();
+    ctx.stroke();
+    // a pale pool of moonlight on the ground
+    ctx.fillStyle = `rgba(190,215,255,${0.08 + f * 0.1})`;
+    ctx.beginPath();
+    ctx.ellipse(s.x, s.y + 5, 16, 6, 0, 0, TAU);
+    ctx.fill();
+    // crescent crystal, floating above the plinth
+    const bob = Math.sin(t * (ready ? 3 : 1.2)) * (ready ? 2 : 0.8);
+    const cy = s.y - 15 + bob;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = ready ? 0.75 + 0.2 * Math.sin(t * 4) : 0.15 + f * 0.3;
+    ctx.drawImage(sprites.glow('#9fc8ff'), s.x - 24, cy - 24, 48, 48);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = ready ? '#f2f8ff' : '#a9b8d8';
+    ctx.beginPath();
+    ctx.arc(s.x, cy, 8, 0, TAU);
+    ctx.arc(s.x + 3.4, cy - 2, 6.6, TAU, 0, true);
+    ctx.fill();
+    ctx.strokeStyle = '#1b120e';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    // charge ring
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(10,12,24,0.55)';
+    ctx.beginPath();
+    ctx.arc(s.x, s.y - 2, 17, 0, TAU);
+    ctx.stroke();
+    ctx.strokeStyle = ready ? '#dff0ff' : '#7aa6e8';
+    ctx.beginPath();
+    ctx.arc(s.x, s.y - 2, 17, -Math.PI / 2, -Math.PI / 2 + TAU * f);
+    ctx.stroke();
+    if (ready) {
+      const k = (t * 0.8) % 1;
+      ctx.globalAlpha = 1 - k;
+      ctx.strokeStyle = '#dff0ff';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y - 2, 17 + k * 14, 0, TAU);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  /** A boss is winding up: a red ring shows exactly what will be hit, filling until it fires. */
+  private drawWindUp(ctx: CanvasRenderingContext2D, e: Enemy, alpha: number): void {
+    const x = lerp(e.px, e.x, alpha);
+    const y = lerp(e.py, e.y, alpha);
+    const f = 1 - Math.max(0, e.windT) / WIND_UP;
+    const r = e.windR;
+    ctx.fillStyle = `rgba(255,40,70,${0.08 + f * 0.14})`;
+    ctx.beginPath();
+    ctx.arc(x, y, r * f, 0, TAU);
+    ctx.fill();
+    ctx.setLineDash([7, 5]);
+    ctx.lineDashOffset = -this.time * 30;
+    ctx.strokeStyle = `rgba(255,90,110,${0.55 + 0.35 * Math.sin(this.time * 18)})`;
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  /** The Lantern Bearer's Gravelight: a sickly green pool marking who it is hurrying along. */
+  private drawLanternPool(ctx: CanvasRenderingContext2D, e: Enemy, alpha: number): void {
+    const x = lerp(e.px, e.x, alpha);
+    const y = lerp(e.py, e.y, alpha);
+    const g = ctx.createRadialGradient(x, y, 4, x, y, 64);
+    g.addColorStop(0, 'rgba(150,255,110,0.22)');
+    g.addColorStop(1, 'rgba(150,255,110,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, 64, 0, TAU);
+    ctx.fill();
+  }
+
+  /** Lunar Hush: a cool moonlit wash over the whole field while it lasts. */
+  private drawHush(ctx: CanvasRenderingContext2D, left: number): void {
+    ctx.fillStyle = `rgba(120,160,255,${Math.min(1, left) * 0.12})`;
+    ctx.fillRect(0, 0, WORLD_W, WORLD_H);
   }
 
   /** A pulsing golden ring with a bobbing arrow over the spot the advisor recommends. */
@@ -504,6 +611,14 @@ export class Renderer {
     if (e.hitFlash > 0) {
       ctx.globalAlpha = 0.7;
       drawSprite(ctx, set.flash[fi] as Sprite, x, feet - lift, scale, flip);
+    }
+    if (e.mirrorT > 0) {
+      // Mirror Wisp: gold sheen when reflecting physical, violet when reflecting magic.
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.55 + 0.25 * Math.sin(this.time * 10);
+      const r = frame.w * 0.6 * scale;
+      ctx.drawImage(sprites.glow(e.mirror === 1 ? '#ffd24a' : '#c070ff'), x - r, feet - lift - frame.h * 0.5 * scale - r, r * 2, r * 2);
+      ctx.globalCompositeOperation = 'source-over';
     }
     ctx.globalAlpha = 1;
     if (e.shield > 0) {

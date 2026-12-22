@@ -18,6 +18,8 @@ export const STATUS_INFO: readonly InfoEntry[] = [
 ];
 
 export const MECHANICS: readonly { name: string; text: string }[] = [
+  { name: 'Moon Shrines', text: 'Every map has one Moon Shrine: a stone plinth that charges over 60 seconds. When it glows, click it and choose one gift: Moon Mend (+1 life), Lunar Hush (every monster slowed 40% for 5s, bosses 20%) or Silver Tide (+40% kill gold for 10s). Nothing can be built on the shrine tile.' },
+  { name: 'Boss Wind-ups', text: 'Bosses never strike without warning. Before Web Spit, Raise Legion or Abyssal Roar, the boss plants itself for 1.5 seconds and a red ring marks exactly what will be hit. Each boss also unleashes its signature move the moment it drops below 60% and 30% health. Towers outside the ring are safe.' },
   { name: 'Damage & Armor', text: 'Physical damage is reduced by armor (minus 10% per Shred stack and any armor pierce), capped at 75%. Magic damage is reduced by magic resistance. Holy damage ignores both. Shadow Wraiths take +50% from magic and holy.' },
   { name: 'Open-Field Mazing', text: 'On Open-Field and Hybrid maps there are no fixed roads for swarmers. They follow a breadth-first flow field toward the Astral Keep and route around your towers. You may sculpt mazes freely, but you can never seal every path: the ghost turns red with "Cannot block all paths!".' },
   { name: 'Flyers', text: 'Gargoyles fly straight from their spawn to the Keep, ignoring roads and mazes. Mortars and Thornwards cannot hit them; every other tower can.' },

@@ -80,6 +80,7 @@ export function speedFactor(e: Enemy): number {
   let f = e.phaseT > 0 ? 1 : 1 - e.slow;
   if (e.lungeT > 0) f *= 1.8;
   if (e.enraged) f *= 1.4;
+  if (e.lanternT > 0) f *= 1.2;
   return f;
 }
 
@@ -96,5 +97,6 @@ export function tickStatusTimers(e: Enemy, dt: number): void {
   if (e.phaseT > 0) e.phaseT -= dt;
   if (e.castT > 0) e.castT -= dt;
   if (e.lungeT > 0) e.lungeT -= dt;
+  if (e.lanternT > 0) e.lanternT -= dt;
   if (e.hitFlash > 0) e.hitFlash -= dt;
 }

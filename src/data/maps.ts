@@ -34,6 +34,7 @@ export const MAPS: readonly MapDef[] = [
     briefing:
       'Commander, the first goblin warbands have crossed into the Verdant Vale. They follow the old pilgrim road around the Astral Fountain toward our outer Keep. Build Elven Watchtowers along the bends, and remember: every gold coin spent wisely is a life saved.',
     overworld: [0.16, 0.72],
+    shrines: [[10, 8]],
   },
   {
     id: 1, name: 'Whisperwood Clearing', region: 'Whisperwood', mode: 'open', biome: 'forest', badge: 'Easy/Med',
@@ -68,6 +69,7 @@ export const MAPS: readonly MapDef[] = [
     briefing:
       'Three Rift Portals have torn open in the Whisperwood. There are no roads here: the Shadow Veil will pour through the glade and seek the shortest path to our Keep. Shape their path with your towers. Build a maze, but never seal it completely, for the Veil cannot be denied a path.',
     overworld: [0.3, 0.42],
+    shrines: [[10, 7]],
   },
   {
     id: 2, name: 'Ironforge Gorge', region: 'The Ironforge Peaks', mode: 'road', biome: 'volcanic', badge: 'Medium',
@@ -91,13 +93,14 @@ export const MAPS: readonly MapDef[] = [
     routeTile: 'road',
     spawns: [{ kind: 'route', route: 0, label: 'Gorge Gate' }],
     keep: [3, 10],
-    intro: { goblin: 1, orc: 3, dreadhound: 4, golem: 7, cultist: 9, gargoyle: 11, necromancer: 13, ogre: 15 },
+    intro: { goblin: 1, orc: 3, dreadhound: 4, golem: 7, cultist: 9, gargoyle: 11, mirrorwisp: 12, necromancer: 13, ogre: 15 },
     bosses: { 18: 'arachna' },
     eliteWaves: [9],
     budgetMult: 1,
     briefing:
       'The dwarves of Ironforge have fallen back to the switchbacks. The road snakes back and forth through the gorge, and the high-ground overlooks (lighter rock) extend tower range by 15%. Scouts report something vast skittering in the deep tunnels. Prepare for the Broodqueen.',
     overworld: [0.52, 0.24],
+    shrines: [[9, 5]],
   },
   {
     id: 3, name: 'Sunken Abbey', region: 'The Drowned Cloisters', mode: 'hybrid', biome: 'abbey', badge: 'Hard',
@@ -125,13 +128,14 @@ export const MAPS: readonly MapDef[] = [
       { kind: 'portal', tx: 21, ty: 3, label: 'East Cloister' },
     ],
     keep: [10, 11],
-    intro: { goblin: 1, dreadhound: 2, orc: 4, wraith: 6, necromancer: 8, gargoyle: 10, golem: 12, cultist: 14, shaman: 15, ogre: 16 },
+    intro: { goblin: 1, dreadhound: 2, orc: 4, wraith: 6, necromancer: 8, mirrorwisp: 9, gargoyle: 10, golem: 12, lanternbearer: 13, cultist: 14, shaman: 15, ogre: 16 },
     bosses: { 22: 'arachna' },
     eliteWaves: [11],
     budgetMult: 0.75,
     briefing:
       'The flooded abbey splits the enemy. Armored siege columns march straight down the stone causeway, which cannot be built on, while swarmers spill through the cloisters on both flanks and weave around your towers. Guard both fronts. The Broodqueen has returned for vengeance.',
     overworld: [0.72, 0.4],
+    shrines: [[16, 7]],
   },
   {
     id: 4, name: 'Blighted Mire', region: 'The Rotfen', mode: 'open', biome: 'mire', badge: 'Hard',
@@ -160,13 +164,14 @@ export const MAPS: readonly MapDef[] = [
       { kind: 'portal', tx: 21, ty: 6, label: 'East Fissure' },
     ],
     keep: [10, 5],
-    intro: { goblin: 1, dreadhound: 2, wraith: 4, orc: 5, cultist: 7, gargoyle: 9, necromancer: 11, shaman: 14, golem: 13, ogre: 15 },
+    intro: { goblin: 1, dreadhound: 2, wraith: 4, orc: 5, cultist: 7, mirrorwisp: 8, gargoyle: 9, lanternbearer: 10, necromancer: 11, shaman: 14, golem: 13, ogre: 15 },
     bosses: { 25: 'malakor' },
     eliteWaves: [12, 20],
     budgetMult: 0.6,
     briefing:
       'The Rotfen has swallowed the last road. Four fissures ring an isolated Astral Keep in the heart of the mire, and the dead will come from every direction at once. A flooded moat rings the Keep with only two crossings, west and east. Bog tiles (dark mud) can be walked but not built on. Lich King Malakor himself leads this host.',
     overworld: [0.8, 0.7],
+    shrines: [[4, 6]],
   },
   {
     id: 5, name: 'The Obsidian Citadel', region: 'The Shadow Veil', mode: 'hybrid', biome: 'citadel', badge: 'Brutal',
@@ -202,13 +207,14 @@ export const MAPS: readonly MapDef[] = [
       { kind: 'portal', tx: 21, ty: 8, label: 'East Breach' },
     ],
     keep: [10, 11],
-    intro: { goblin: 1, dreadhound: 2, orc: 3, wraith: 5, gargoyle: 6, cultist: 8, shaman: 9, necromancer: 10, golem: 12, ogre: 14 },
+    intro: { goblin: 1, dreadhound: 2, orc: 3, wraith: 5, gargoyle: 6, mirrorwisp: 7, cultist: 8, shaman: 9, necromancer: 10, lanternbearer: 11, golem: 12, ogre: 14 },
     bosses: { 10: 'arachna', 20: 'malakor', 30: 'dreadlord' },
     eliteWaves: [15, 25],
     budgetMult: 0.7,
     briefing:
       'This is the end of the road, Commander. We take the fight into the Obsidian Citadel itself. Three fortified siege lanes converge on the Astral Gate while breaches on every flank spill swarms into the courtyards. The Abyssal Dreadlord waits at the thirtieth wave. Crown your Champion. Hold the Gate. For Eldoria.',
     overworld: [0.86, 0.16],
+    shrines: [[11, 4]],
   },
 ];
 

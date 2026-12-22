@@ -22,7 +22,9 @@ export type HeraldTrigger =
   | 'idle'
   | 'victory'
   | 'flawlessVictory'
-  | 'defeat';
+  | 'defeat'
+  | 'shrineReady'
+  | 'bossTelegraph';
 
 export interface HeraldLine {
   id: string;
@@ -123,6 +125,14 @@ export const HERALD_LINES: Readonly<Record<HeraldTrigger, readonly HeraldLine[]>
     { id: 'quill-defeat-1', text: 'Blot the page, sharpen the quill. We go again.' },
     { id: 'quill-defeat-2', text: "The Keep has fallen. I'll call it a first draft." },
     { id: 'quill-defeat-3', text: 'Not our finest chapter. Chronicles have sequels, though.' },
+  ],
+  shrineReady: [
+    { id: 'quill-shrine-1', text: 'The Moon Shrine glows. Click it, Commander, before the moon changes its mind.' },
+    { id: 'quill-shrine-2', text: 'Shrine is charged. A life, a lull, or a little silver. Choose wisely, or at least quickly.' },
+  ],
+  bossTelegraph: [
+    { id: 'quill-telegraph-1', text: "It's winding up! Mind the red circle." },
+    { id: 'quill-telegraph-2', text: 'See that red ring? Anything inside it is about to have a very bad afternoon.' },
   ],
 };
 

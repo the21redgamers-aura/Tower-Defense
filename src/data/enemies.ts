@@ -108,6 +108,20 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     desc: 'The dragon-blooded tyrant of the Abyss, here to claim the Astral Crown.',
     counters: 'Everything you have. Bastion stun immunity and boss-damage perks shine here.',
   }),
+  mirrorwisp: d({
+    kind: 'mirrorwisp', name: 'Mirror Wisp', hp: 70, speed: 1.7, armor: 0, magicResist: 0, bounty: 9, lives: 1,
+    flying: false, boss: false, tags: ['construct', 'dark'], threat: 3, spacing: 0.55, meleeDps: 6, scale: 2, radius: 7, summonOnly: false,
+    ability: 'Mirror Skin: the first physical or magic hit it takes makes it immune to that damage type for 3s (tinted gold for physical, violet for magic).',
+    desc: 'A drifting knot of shattered mirror glass that learns to reflect whatever struck it last.',
+    counters: 'Mix damage types: pair Watchtowers or Mortars with Arcane or Frostweavers. Holy, poison and burn ignore the mirror.',
+  }),
+  lanternbearer: d({
+    kind: 'lanternbearer', name: 'Lantern Bearer', hp: 150, speed: 0.85, armor: 0.2, magicResist: 0.2, bounty: 16, lives: 2,
+    flying: false, boss: false, tags: ['humanoid', 'dark'], threat: 6, spacing: 1.3, meleeDps: 8, scale: 2, radius: 8, summonOnly: false,
+    ability: 'Gravelight: monsters within 2 tiles move 20% faster, but Wraiths in its light cannot Phase.',
+    desc: 'A hunched lamplighter of the Veil whose pole-lantern hurries the host along the dark roads.',
+    counters: 'Focus it with Strongest targeting or Arcane beams, or slow and stun the Wraiths its light strips of Phase.',
+  }),
 };
 
 export const SPAWNABLE_KINDS: readonly EnemyKind[] = (Object.keys(ENEMIES) as EnemyKind[]).filter(

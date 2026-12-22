@@ -5,7 +5,9 @@ import { COLS, ROWS, TILE } from './constants';
 import { Enemy } from './entities';
 import { bestNeighbor, UNREACHABLE } from './flowfield';
 import { bountyScale, hpScale, speedScale } from './economy';
+import { applyLanternAuras, tickMirror } from './newEnemies';
 import { speedFactor, tickStatusTimers } from './status';
+import { PHASE_ABIL, WindAbil, crossedPhase, startWind, tickWind } from './telegraph';
 import type { World } from './world';
 
 export interface SpawnOpts {
@@ -113,9 +115,47 @@ function stunTowersNear(w: World, x: number, y: number, r: number, dur: number):
   }
 }
 
+/** Fires a telegraphed boss ability once its wind-up ends. */
+function fireWind(w: World, e: Enemy, a: WindAbil): void {
+  switch (a) {
+    case WindAbil.WebSpit:
+      stunTowersNear(w, e.x, e.y, 96, 2);
+      w.emit({ t: 'bossAbility', kind: 'arachna', name: 'Web Spit', x: e.x, y: e.y, r: 96 });
+      break;
+    case WindAbil.AbyssalRoar:
+      stunTowersNear(w, e.x, e.y, 128, 2.5);
+      w.emit({ t: 'bossAbility', kind: 'dreadlord', name: 'Abyssal Roar', x: e.x, y: e.y, r: 128 });
+      w.emit({ t: 'shake', amount: 8 });
+      break;
+    case WindAbil.RaiseLegion:
+      e.castT = Math.max(e.castT, 0.8);
+      for (let i = 0; i < 4; i++) spawnEnemy(w, 'skeleton', e.wave, { from: e, offset: 8 + i * 8 });
+      w.emit({ t: 'bossAbility', kind: 'malakor', name: 'Raise Legion', x: e.x, y: e.y, r: 40 });
+      break;
+    default:
+      break;
+  }
+}
+
 function abilities(w: World, e: Enemy, dt: number): void {
   const cd = w.diff.bossCd;
+  if (e.boss) {
+    const fired = tickWind(e, dt);
+    if (fired !== WindAbil.None) fireWind(w, e, fired);
+    if (crossedPhase(e)) {
+      const a = PHASE_ABIL[e.kind as BossKind];
+      if (startWind(w, e, a)) {
+        // The phase shift replaces the next scheduled cast of that ability.
+        if (a === WindAbil.RaiseLegion) e.abil2T = 9 * cd;
+        else if (a === WindAbil.AbyssalRoar) e.abilT = 14 * cd;
+        else e.abil2T = 12 * cd;
+      }
+    }
+  }
   switch (e.kind) {
+    case 'mirrorwisp':
+      tickMirror(e, dt);
+      break;
     case 'necromancer':
       if ((e.abilT -= dt) <= 0) {
         e.abilT = 6;
@@ -148,7 +188,8 @@ function abilities(w: World, e: Enemy, dt: number): void {
       }
       break;
     case 'wraith':
-      if ((e.phaseCd -= dt) <= 0) {
+      if ((e.phaseCd -= dt) <= 0 && e.lanternT > 0) e.phaseCd = 0.5; // Gravelight: no phasing
+      else if (e.phaseCd <= 0) {
         e.phaseCd = 6;
         e.phaseT = 1.5;
         e.slow = 0;
@@ -166,8 +207,7 @@ function abilities(w: World, e: Enemy, dt: number): void {
       }
       if ((e.abil2T -= dt) <= 0) {
         e.abil2T = 12 * cd;
-        stunTowersNear(w, e.x, e.y, 96, 2);
-        w.emit({ t: 'bossAbility', kind: 'arachna', name: 'Web Spit', x: e.x, y: e.y, r: 96 });
+        if (!startWind(w, e, WindAbil.WebSpit)) e.abil2T = 0.5;
       }
       break;
     case 'malakor':
@@ -178,17 +218,13 @@ function abilities(w: World, e: Enemy, dt: number): void {
       }
       if ((e.abil2T -= dt) <= 0) {
         e.abil2T = 9 * cd;
-        e.castT = 0.8;
-        for (let i = 0; i < 4; i++) spawnEnemy(w, 'skeleton', e.wave, { from: e, offset: 8 + i * 8 });
-        w.emit({ t: 'bossAbility', kind: 'malakor', name: 'Raise Legion', x: e.x, y: e.y, r: 40 });
+        if (!startWind(w, e, WindAbil.RaiseLegion)) e.abil2T = 0.5;
       }
       break;
     case 'dreadlord':
       if ((e.abilT -= dt) <= 0) {
         e.abilT = 14 * cd;
-        stunTowersNear(w, e.x, e.y, 128, 2.5);
-        w.emit({ t: 'bossAbility', kind: 'dreadlord', name: 'Abyssal Roar', x: e.x, y: e.y, r: 128 });
-        w.emit({ t: 'shake', amount: 8 });
+        if (!startWind(w, e, WindAbil.AbyssalRoar)) e.abilT = 0.5;
       }
       if ((e.abil2T -= dt) <= 0) {
         e.abil2T = 11 * cd;
@@ -288,6 +324,7 @@ function moveEnemy(w: World, e: Enemy, dt: number): void {
 
 export function updateEnemies(w: World, dt: number): void {
   const list = w.enemies;
+  applyLanternAuras(w);
   for (let i = 0; i < list.length; i++) {
     const e = list[i] as Enemy;
     if (!e.alive) continue;

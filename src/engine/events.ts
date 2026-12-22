@@ -16,6 +16,10 @@ export type GameEvent =
   | { t: 'waveClear'; wave: number; bonus: number; interest: number; heal: number }
   | { t: 'bossSpawn'; kind: BossKind }
   | { t: 'bossAbility'; kind: BossKind; name: string; x: number; y: number; r: number }
+  | { t: 'bossTelegraph'; kind: BossKind; name: string; x: number; y: number; r: number; dur: number }
+  | { t: 'mirror'; x: number; y: number; dmg: 'physical' | 'magic' }
+  | { t: 'shrine'; idx: number; choice: 'life' | 'slow' | 'gold'; x: number; y: number }
+  | { t: 'shrineReady'; idx: number; x: number; y: number }
   | { t: 'freeze'; x: number; y: number }
   | { t: 'heal'; x: number; y: number }
   | { t: 'ward'; x: number; y: number }

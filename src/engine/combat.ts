@@ -4,6 +4,8 @@ import { addChampionXp } from './champion';
 import { SIPHON_CAP_PER_WAVE } from './constants';
 import type { Enemy, Tower } from './entities';
 import { spawnEnemy } from './enemies';
+import { mirrorBlocks, mirrorOnHit } from './newEnemies';
+import { shrineBountyMult } from './shrines';
 import type { World } from './world';
 
 export interface MitigationTarget {
@@ -47,6 +49,10 @@ export function dealDamage(
   showNumber = true,
 ): number {
   if (!e.alive || amount <= 0) return 0;
+  if (e.kind === 'mirrorwisp') {
+    if (mirrorBlocks(e, type)) return 0;
+    mirrorOnHit(w, e, type);
+  }
   let final = mitigate(e, amount, type, armorPen + boonArmorPen(w, type), w.mods.bossDmg) * boonDamageTaken(w, e);
   if (e.shield > 0) {
     const absorbed = Math.min(e.shield, final);
@@ -76,7 +82,7 @@ export function killEnemy(w: World, e: Enemy, src: Tower | null): void {
   e.alive = false;
   e.hp = 0;
   w.onEnemyGone(e);
-  const bounty = Math.max(1, Math.floor(e.bounty));
+  const bounty = Math.max(1, Math.floor(e.bounty * shrineBountyMult(w)));
   w.gold += bounty;
   w.totalKills++;
   w.emit({ t: 'death', kind: e.kind, x: e.x, y: e.y, bounty, boss: e.boss });

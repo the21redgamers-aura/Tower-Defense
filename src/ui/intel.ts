@@ -9,7 +9,7 @@ import type { EnemyKind, TowerKind } from '../types';
 import { clear, h, img } from './dom';
 
 /** Threat tags shown in the wave preview, derived from enemy data. */
-export type ThreatTag = 'Armored' | 'Magic-resist' | 'Flying' | 'Splits' | 'Healer' | 'Summoner' | 'Shielder' | 'Fast' | 'Boss';
+export type ThreatTag = 'Armored' | 'Magic-resist' | 'Flying' | 'Splits' | 'Healer' | 'Summoner' | 'Shielder' | 'Fast' | 'Boss' | 'Mirror' | 'Hastes';
 
 const ABILITY_TAGS: Partial<Record<EnemyKind, ThreatTag[]>> = {
   ogre: ['Splits'],
@@ -19,6 +19,8 @@ const ABILITY_TAGS: Partial<Record<EnemyKind, ThreatTag[]>> = {
   malakor: ['Summoner', 'Shielder'],
   dreadlord: ['Summoner'],
   shaman: ['Shielder'],
+  mirrorwisp: ['Mirror'],
+  lanternbearer: ['Hastes'],
 };
 
 const TAG_TIPS: Record<ThreatTag, string> = {
@@ -31,6 +33,8 @@ const TAG_TIPS: Record<ThreatTag, string> = {
   Shielder: 'Shields its allies: Stormcaller Thunderclap breaks wards.',
   Fast: 'Outruns slow towers: Frostweaver slows help.',
   Boss: 'A boss: save your champion abilities.',
+  Mirror: 'Becomes immune to the damage type that last hit it: mix physical and magic.',
+  Hastes: 'Speeds up nearby monsters: kill it first.',
 };
 
 export function threatTags(kind: EnemyKind): ThreatTag[] {
@@ -59,6 +63,8 @@ const ADVICE: Partial<Record<EnemyKind, string>> = {
   ogre: 'Kill it early, inside your splash.',
   golem: 'Resists magic: use arrows and shells.',
   spiderling: 'Frost and splash.',
+  mirrorwisp: 'Mix arrows with magic; holy, poison and fire ignore the mirror.',
+  lanternbearer: 'Snipe it first: its light hastens the pack.',
 };
 
 function shortAbility(kind: EnemyKind): string {

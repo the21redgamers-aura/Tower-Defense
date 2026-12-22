@@ -26,6 +26,7 @@ import { Herald } from './herald';
 import { BOON_BY_ID, CONSTELLATIONS, RARITY_NAME, REROLL_COST, type BoonDef } from '../data/boons';
 import { canRerollBoons } from '../engine/boons';
 import { IntelUi } from './intel';
+import { SHRINE_CHARGE_TIME, SHRINE_CHOICES, SHRINE_INFO, type ShrineChoice } from '../engine/shrines';
 import { commitMatchEnd, matchConfigFor, MatchTracker, type MatchOptions } from './matchTracker';
 
 const MODE_NAMES: Record<TargetMode, string> = { first: 'First', last: 'Last', strongest: 'Strongest', closest: 'Closest' };
@@ -470,6 +471,12 @@ export class GameSession {
     const touch = e.pointerType === 'touch';
     if (touch) this.hoverTile = tile;
     const existing = this.world.towerAt(tile.tx, tile.ty);
+    const shrine = this.world.shrines.at(tile.tx, tile.ty);
+    if (shrine >= 0 && !existing) {
+      this.placing = null;
+      this.openShrine(shrine);
+      return;
+    }
     if (this.placing && !existing) {
       // Touch: first tap previews the ghost, second tap on the same tile confirms.
       if (touch) {
@@ -783,6 +790,48 @@ export class GameSession {
       def.drawback ? h('div', { class: 'boon-drawback' }, def.drawback) : null,
       h('div', { class: 'boon-flavor' }, def.flavor),
     );
+  }
+
+  /** A Moon Shrine was clicked: show its charge, or offer its three boons (the battle holds meanwhile). */
+  private openShrine(idx: number): void {
+    const w = this.world;
+    const s = w.shrines.list[idx];
+    if (!s) return;
+    if (!w.shrines.ready(idx)) {
+      audio.play('click');
+      this.toast(`Moon Shrine charging: ${Math.ceil(SHRINE_CHARGE_TIME - s.charge)}s`, false);
+      return;
+    }
+    this.drafting = true;
+    this.loop.reset();
+    audio.play('shrine');
+    const resume = (): void => {
+      this.drafting = false;
+      this.loop.reset();
+    };
+    let closeFn = (): void => {};
+    closeFn = this.app.modal((close) => {
+      const pick = (c: ShrineChoice): void => {
+        if (!w.useShrine(idx, c)) {
+          audio.play('error');
+          return;
+        }
+        close();
+        resume();
+        this.toast(`${SHRINE_INFO[c].name}: ${SHRINE_INFO[c].desc}`, false);
+      };
+      const ICON: Record<ShrineChoice, Parameters<typeof icon>[0]> = { life: 'heart', slow: 'hourglass', gold: 'coins' };
+      return h('div', { class: 'shrine-pick' },
+        h('h2', null, 'Moon Shrine'),
+        h('div', { class: 'muted' }, 'The moon offers one gift. The shrine recharges in 60 seconds.'),
+        h('div', { class: 'shrine-opts' }, ...SHRINE_CHOICES.map((c) => {
+          const full = c === 'life' && w.lives >= w.maxLives;
+          return h('button', { class: `shrine-opt ${c}`, disabled: full, title: full ? 'Your lives are already full' : '', onclick: () => pick(c) },
+            icon(ICON[c]), h('b', null, SHRINE_INFO[c].name), h('span', { class: 'muted' }, full ? 'Lives are full' : SHRINE_INFO[c].desc));
+        })),
+        h('div', { class: 'row' }, h('div', { class: 'spacer' }), h('button', { class: 'small', onclick: () => { close(); resume(); } }, 'Not yet')),
+      );
+    }, false, () => { closeFn(); resume(); });
   }
 
   private openDraft(): void {

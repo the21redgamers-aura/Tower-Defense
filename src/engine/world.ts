@@ -20,6 +20,7 @@ import { Pool } from './pool';
 import { updateProjectiles, updateZones } from './projectiles';
 import { Rng } from './rng';
 import { Route } from './route';
+import { ShrineSystem, claimShrineTiles, updateShrines, useShrine, type ShrineChoice } from './shrines';
 import { SpatialHash } from './spatialHash';
 import { recomputeAuras, towerRange, updateTowers } from './towers';
 import { nextUpgrade, type PathId } from './upgrades';
@@ -53,7 +54,8 @@ export type Command =
   | { k: 'ability'; tick: number; slot: 0 | 1 }
   | { k: 'call'; tick: number }
   | { k: 'boon'; tick: number; id: string }
-  | { k: 'reroll'; tick: number };
+  | { k: 'reroll'; tick: number }
+  | { k: 'shrine'; tick: number; idx: number; choice: ShrineChoice };
 
 export interface PlaceCheck {
   ok: boolean;
@@ -108,6 +110,8 @@ export class World implements WaveHost {
   activeMutators: MutatorId[] = [];
   /** Every successful player command, in order. */
   readonly log: Command[] = [];
+  /** Moon Shrines on this map (see shrines.ts). */
+  readonly shrines: ShrineSystem;
 
   constructor(cfg: MatchConfig) {
     this.cfg = cfg;
@@ -115,6 +119,8 @@ export class World implements WaveHost {
     this.diff = DIFFICULTY[cfg.difficulty];
     this.mods = cfg.mods;
     this.grid = new Grid(cfg.map);
+    this.shrines = new ShrineSystem(cfg.map);
+    claimShrineTiles(this);
     this.routes = cfg.map.routes.map((r) => new Route(r));
     this.hasFlow = cfg.map.mode !== 'road';
     this.field = computeFlowField(this.grid, this.grid.keepTiles);
@@ -213,6 +219,7 @@ export class World implements WaveHost {
   canPlace(kind: TowerKind, tx: number, ty: number): PlaceCheck {
     if (!this.grid.inBounds(tx, ty)) return { ok: false, reason: 'Out of bounds' };
     if (!this.mods.unlocked.has(kind)) return { ok: false, reason: 'Locked: unlock in the Astral Skill Tree' };
+    if (this.shrines.at(tx, ty) >= 0) return { ok: false, reason: 'A Moon Shrine stands here' };
     if (!this.grid.buildable(tx, ty)) return { ok: false, reason: this.grid.occupied[this.grid.idx(tx, ty)] ? 'Occupied' : 'Cannot build here' };
     const tile = this.grid.idx(tx, ty);
     for (const b of this.blockers) {
@@ -346,6 +353,14 @@ export class World implements WaveHost {
     return ok;
   }
 
+  /** Spends a charged Moon Shrine on a boon. */
+  useShrine(idx: number, choice: ShrineChoice): boolean {
+    if (this.state !== 'playing') return false;
+    const ok = useShrine(this, idx, choice);
+    if (ok) this.log.push({ k: 'shrine', tick: this.ticks, idx, choice });
+    return ok;
+  }
+
   towerById(id: number): Tower | null {
     for (const t of this.towers) if (t.id === id) return t;
     return null;
@@ -359,6 +374,7 @@ export class World implements WaveHost {
       case 'ability': return this.useAbility(c.slot);
       case 'boon': return this.pickBoon(c.id);
       case 'reroll': return this.rerollBoons();
+      case 'shrine': return this.useShrine(c.idx, c.choice);
       default: {
         const t = this.towerById(c.id);
         if (!t) return false;
@@ -386,6 +402,7 @@ export class World implements WaveHost {
     if (this.sanctuaryT > 0 && (this.sanctuaryT -= dt) <= 0) this.auraT = 0;
 
     this.waves.update(dt, this);
+    updateShrines(this, dt);
     this.rebuildHash();
     updateEnemies(this, dt);
     this.rebuildHash();

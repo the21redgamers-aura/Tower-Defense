@@ -35,4 +35,8 @@ export const KEEPER_NOTES: Readonly<Record<EnemyKind, string>> = {
     'Lich King Malakor: once the Royal Archivist. Yes, really. Misfiled one prophecy and never forgave himself, or anyone. Still raises his bones in tidy rows of four. A warning to all scribes: alphabetise, or become a lich.',
   dreadlord:
     'Abyssal Dreadlord: I tried to describe it and my quill snapped. I tried again with a sword and the sword snapped. Let the record show only this: it was very large, it was very angry, and we were very much braver than we felt.',
+  mirrorwisp:
+    'Mirror Wisp: strike it with steel and it turns to steel; strike it with spells and it turns to spell. Rather like arguing with my sister. The answer, in both cases, is to change the subject quickly and from a different direction.',
+  lanternbearer:
+    'Lantern Bearer: lights the way for the host, and hurries them along it. I admit a certain professional sympathy, having spent my life lighting candles for people who then walked faster to get away from my sermons.',
 };

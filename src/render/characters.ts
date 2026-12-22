@@ -810,6 +810,112 @@ export const warden = (ctx: Ctx, p: number): void => {
   hand(ctx, sx, hipY - 3, 1, skin);
 };
 
+
+// ==================================================================================
+// Mirror Wisp: no body at all, just a slow orbit of angular glass shards around a cold core.
+// The silhouette is a diamond burst, unlike anything else in the host.
+// ==================================================================================
+const mirrorwisp = (ctx: Ctx, p: number): void => {
+  const a = p * TAU;
+  const lift = -9 - Math.sin(a) * 1.8;
+  ctx.save();
+  ctx.translate(0, lift);
+  glow(ctx, 0, -6, 13, '#9fd8ff', 0.45);
+  const shard = (ang: number, dist: number, len: number, w: number, tint: string): void => {
+    const cx = Math.cos(ang) * dist;
+    const cy = -6 + Math.sin(ang) * dist * 0.75;
+    const ux = Math.cos(ang);
+    const uy = Math.sin(ang) * 0.75;
+    const px = -uy;
+    const py = ux;
+    cel(ctx, poly([
+      [cx - ux * len * 0.4, cy - uy * len * 0.4],
+      [cx + px * w, cy + py * w],
+      [cx + ux * len, cy + uy * len],
+      [cx - px * w * 0.7, cy - py * w * 0.7],
+    ]), tint, { shade: 0.7, line: 0.7, hi: '#ffffff' });
+  };
+  // back ring of shards (drawn darker, behind the core)
+  for (let i = 0; i < 5; i++) {
+    const ang = a * 0.5 + (i / 5) * TAU + 0.3;
+    if (Math.sin(ang) > 0) continue;
+    shard(ang, 7.5, 5, 1.6, '#6f8fb4');
+  }
+  // core: a faceted gem with an eye-like glint
+  cel(ctx, poly([[0, -12.5], [4.2, -7], [2.6, -1.6], [-2.6, -1.6], [-4.2, -7]]), '#d6ecff', { shade: 1.6, dark: '#5a7aa0', hi: '#ffffff' });
+  crease(ctx, [[0, -12.5], [0.6, -6.5], [2.6, -1.6]], 0.45, '#5a7aa0', 0.9);
+  crease(ctx, [[-4.2, -7], [0.6, -6.5], [4.2, -7]], 0.45, '#5a7aa0', 0.9);
+  eyeDot(ctx, 1.4, -7.4, 0.9, '#2a3a6a', 0);
+  eyeDot(ctx, 1.7, -7.7, 0.35, '#ffffff', 0);
+  // front ring of shards
+  for (let i = 0; i < 5; i++) {
+    const ang = a * 0.5 + (i / 5) * TAU + 0.3;
+    if (Math.sin(ang) <= 0) continue;
+    shard(ang, 7.5, 5.5, 1.8, '#c4e2ff');
+  }
+  ctx.restore();
+  // faint reflection on the ground
+  ctx.globalAlpha = 0.25;
+  cel(ctx, oval(0, -0.6, 4.5, 1.1), '#9fd8ff', { shade: 0, line: 0, hi: null });
+  ctx.globalAlpha = 1;
+};
+
+// ==================================================================================
+// Lantern Bearer: a stooped lamplighter, all diagonals, under a long pole that hangs
+// a cage lantern out in front. The lantern's green light is what speeds the host.
+// ==================================================================================
+const lanternbearer = (ctx: Ctx, p: number): void => {
+  const a = p * TAU;
+  const sw = Math.sin(a);
+  const bob = -Math.abs(Math.cos(a)) * 1;
+  const coat = '#4a4038';
+  const coatD = '#221c18';
+  const skin = '#b8a890';
+  const hipY = -9 + bob;
+  leg(ctx, -1, hipY, -1 - sw * 3, 0, 1.5, coatD, '#1a1410', 2.6);
+  // pole: from the back hand up and forward, lantern swinging from its tip
+  const tipX = 12;
+  const tipY = -31 + bob;
+  cel(ctx, capsule(-3, hipY - 4, tipX, tipY, 0.7, 0.55), '#5a3e24', { shade: 0.3, line: 0.6 });
+  const swing = Math.sin(a + 0.8) * 0.18;
+  const lx = tipX + Math.sin(swing) * 6;
+  const ly = tipY + Math.cos(swing) * 6;
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 0.5;
+  ctx.beginPath();
+  ctx.moveTo(tipX, tipY);
+  ctx.lineTo(lx, ly - 2.6);
+  ctx.stroke();
+  glow(ctx, lx, ly, 11, '#8aff6a', 0.55);
+  cel(ctx, rrect(lx - 2.2, ly - 2.6, 4.4, 5.6, 1), '#d8ff9a', { shade: 0.4, line: 0.7, hi: '#ffffff' });
+  ctx.strokeStyle = '#2a2018';
+  ctx.lineWidth = 0.55;
+  for (const ox of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(lx + ox, ly - 2.6);
+    ctx.lineTo(lx + ox, ly + 3);
+    ctx.stroke();
+  }
+  cel(ctx, poly([[lx - 2.8, ly - 2.4], [lx, ly - 4.4], [lx + 2.8, ly - 2.4]]), '#3a2e22', { shade: 0.3, line: 0.6 });
+  // hunched coat: long, heavy, tails flapping
+  cel(ctx, smooth([[-7 - sw * 0.8, hipY + 6], [-6.5, hipY - 3], [-4, hipY - 10], [1.5, hipY - 12], [5, hipY - 8], [5.2, hipY - 1], [3.2, hipY + 5.5], [-2, hipY + 6.5]]), coat, { shade: 2.2, dark: coatD });
+  crease(ctx, [[-3, hipY - 6], [-2, hipY], [-2.6, hipY + 5]], 0.6, coatD, 1);
+  cel(ctx, poly([[-6.6, hipY - 1], [5.2, hipY - 1.8], [5.2, hipY - 0.4], [-6.6, hipY + 0.4]]), '#6a4a2a', { shade: 0.4, line: 0.6 });
+  leg(ctx, 1.5, hipY + 3, 1.5 + sw * 3, 0, 1.6, coat, '#221a14', 2.8);
+  // head jutting forward under a wide drooping hat
+  const hx = 5.8;
+  const hy = hipY - 12.5;
+  cel(ctx, oval(hx, hy, 2.8, 2.6), skin, { shade: 1 });
+  eyeDot(ctx, hx + 1.5, hy - 0.3, 0.55, '#8aff6a', 1);
+  crease(ctx, [[hx + 0.8, hy + 1.4], [hx + 2.2, hy + 1.2]], 0.5);
+  cel(ctx, smooth([[hx - 6.5, hy - 0.4], [hx - 3, hy - 2.8], [hx - 1, hy - 6], [hx + 2.4, hy - 5.6], [hx + 3, hy - 2.6], [hx + 6.5, hy - 1.2], [hx + 1, hy - 1.6]]), '#2e2620', { shade: 1, dark: '#141010' });
+  // near arm on the pole
+  const gx = 4.5;
+  const gy = hipY - 9.5;
+  arm(ctx, 1.5, hipY - 9, gx + 2, gy - 3, 1.2, coat, -0.6);
+  hand(ctx, gx + 2, gy - 3, 1.1, skin);
+};
+
 // ==================================================================================
 
 export const ENEMY_LOOKS: Readonly<Record<EnemyKind, EnemyLook>> = {
@@ -828,6 +934,8 @@ export const ENEMY_LOOKS: Readonly<Record<EnemyKind, EnemyLook>> = {
   arachna: { box: 84, draw: arachna },
   malakor: { box: 80, draw: malakor },
   dreadlord: { box: 110, draw: dreadlord },
+  mirrorwisp: { box: 34, draw: mirrorwisp },
+  lanternbearer: { box: 46, draw: lanternbearer },
 };
 
 /** Paints one animation frame of an enemy. Feet sit 3px above the box bottom. */

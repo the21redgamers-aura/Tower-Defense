@@ -66,6 +66,16 @@ export class Enemy {
   lungeT = 0;
   enraged = false;
   blockedBy: Blocker | null = null;
+  // Mirror Wisp: damage type currently reflected (0 none, 1 physical, 2 magic) and its timer.
+  mirror = 0;
+  mirrorT = 0;
+  // Lantern Bearer aura (speed buff + no phasing) time left.
+  lanternT = 0;
+  // Boss telegraph: wind-up time left, which ability (0 none), its radius and boss phases passed.
+  windT = 0;
+  windAbil = 0;
+  windR = 0;
+  phaseIdx = 0;
 
   reset(def: EnemyDef): void {
     this.def = def;
@@ -92,6 +102,8 @@ export class Enemy {
     this.lungeT = 0;
     this.enraged = false;
     this.blockedBy = null;
+    this.mirror = this.mirrorT = this.lanternT = 0;
+    this.windT = this.windAbil = this.windR = this.phaseIdx = 0;
     this.anim = 0;
     this.pathDist = 0;
     this.lateral = 0;

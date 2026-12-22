@@ -62,7 +62,7 @@ interface Zap {
 const DEATH_COLORS: Partial<Record<EnemyKind, string>> = {
   goblin: '#5cbf4a', dreadhound: '#5b4a85', orc: '#7d8491', wraith: '#c6e8ff', necromancer: '#6a3d94', skeleton: '#e9e4d0',
   cultist: '#c7364a', gargoyle: '#8a8f99', ogre: '#a6b85a', golem: '#58c7ff', spiderling: '#ff4060', arachna: '#b0203a',
-  malakor: '#7affc8', dreadlord: '#ff6a1a',
+  malakor: '#7affc8', dreadlord: '#ff6a1a', mirrorwisp: '#cfe8ff', lanternbearer: '#9aff6a',
 };
 
 const MUZZLE: Record<TowerKind, string> = {
@@ -240,6 +240,23 @@ export class Effects {
       case 'reaction':
         this.burst(ev.x, ev.y, 10, ev.color, 80, 0.45, 2, true);
         if (opt.floatingText) this.float(ev.x, ev.y - 24, ev.name, ev.color, 10, 1.1);
+        break;
+      case 'bossTelegraph':
+        this.float(ev.x, ev.y - 46, `${ev.name.toUpperCase()}!`, '#ff8090', 10, ev.dur);
+        break;
+      case 'mirror':
+        this.burst(ev.x, ev.y - 8, 8, ev.dmg === 'physical' ? '#ffe28a' : '#d8a0ff', 60, 0.35, 2, true);
+        if (opt.floatingText) this.float(ev.x, ev.y - 22, ev.dmg === 'physical' ? 'Mirrors steel' : 'Mirrors magic', ev.dmg === 'physical' ? '#ffe28a' : '#d8a0ff', 8, 0.9);
+        break;
+      case 'shrineReady':
+        this.ring(ev.x, ev.y, 4, 40, '#dff0ff', 0.7, 2);
+        this.burst(ev.x, ev.y - 12, 10, '#dff0ff', 40, 0.7, 2, true, -30);
+        break;
+      case 'shrine':
+        this.ring(ev.x, ev.y, 6, ev.choice === 'slow' ? 220 : 70, ev.choice === 'gold' ? '#ffd23a' : '#bfe0ff', 0.8, 3);
+        this.burst(ev.x, ev.y - 12, 24, ev.choice === 'gold' ? '#ffe98a' : '#dff0ff', 90, 0.9, 2, true, -40);
+        this.flash = Math.max(this.flash, 0.25);
+        this.flashColor = ev.choice === 'gold' ? '#ffe98a' : '#cfe4ff';
         break;
       case 'shake':
         if (opt.screenShake) this.shake = Math.min(14, Math.max(this.shake, ev.amount));
