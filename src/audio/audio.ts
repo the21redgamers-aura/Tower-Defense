@@ -1,5 +1,5 @@
 import type { GameEvent } from '../engine/events';
-import type { Biome, TowerKind } from '../types';
+import type { Biome, BossKind, EnemyKind, TowerKind } from '../types';
 import { SAMPLES, VOICE_DIR } from './samples';
 
 export type SfxName =
@@ -34,8 +34,17 @@ const LIMITS: Partial<Record<SfxName, Limit>> = {
   bow: { gap: 0.045, max: 5 }, thorn: { gap: 0.05, max: 4 }, boom: { gap: 0.07, max: 4 }, frost: { gap: 0.09, max: 3 },
   zap: { gap: 0.06, max: 4 }, beam: { gap: 0.06, max: 4 }, holy: { gap: 0.12, max: 3 }, flask: { gap: 0.07, max: 3 },
   coin: { gap: 0.06, max: 4 }, death: { gap: 0.035, max: 6 }, freeze: { gap: 0.1, max: 3 }, leak: { gap: 0.1, max: 3 },
-  reaction: { gap: 0.15, max: 2 },
+  reaction: { gap: 0.15, max: 2 }, hit: { gap: 0.05, max: 3 }, deathLarge: { gap: 0.08, max: 3 },
+  deathUndead: { gap: 0.05, max: 4 }, mortarImpact: { gap: 0.08, max: 3 },
 };
+
+/** Which death cue each enemy family uses. Anything unlisted uses the default squeal. */
+const DEATH_SOUND: Partial<Record<EnemyKind, SfxName>> = {
+  skeleton: 'deathUndead', wraith: 'deathUndead', necromancer: 'deathUndead', gargoyle: 'deathUndead',
+  ogre: 'deathLarge', golem: 'deathLarge', orc: 'deathLarge', lanternbearer: 'deathLarge',
+};
+
+const BOSS_SOUND: Record<BossKind, SfxName> = { arachna: 'bossSpider', malakor: 'bossLich', dreadlord: 'bossDemon' };
 
 const FIRE_SOUND: Record<TowerKind, SfxName> = {
   watchtower: 'bow', mortar: 'boom', frostweaver: 'frost', arcane: 'beam', thornward: 'thorn', stormcaller: 'zap', alchemist: 'flask', paladin: 'holy',
@@ -447,11 +456,16 @@ export class AudioEngine {
   onEvent(ev: GameEvent): void {
     switch (ev.t) {
       case 'fire': this.play(FIRE_SOUND[ev.tower]); break;
-      case 'death': this.play(ev.boss ? 'bossDeath' : 'death', ev.boss ? {} : { rate: this.comboRate }); break;
+      case 'death':
+        if (ev.boss) this.play('bossDeath');
+        else this.play(DEATH_SOUND[ev.kind] ?? 'death', { rate: this.comboRate });
+        break;
+      case 'hit': this.play('hit'); break;
+      case 'explode': this.play('mortarImpact', { vol: Math.min(1, 0.5 + ev.r / 240) }); break;
       case 'leak': this.play('leak'); break;
-      case 'waveStart': this.play(ev.boss ? 'roar' : 'horn'); break;
-      case 'waveClear': this.play('coin'); break;
-      case 'bossSpawn': this.play('roar'); break;
+      case 'waveStart': this.play('horn'); break;
+      case 'waveClear': this.play('waveClear'); break;
+      case 'bossSpawn': this.play(BOSS_SOUND[ev.kind]); break;
       case 'bossAbility': if (ev.name === 'Abyssal Roar') this.play('roar'); break;
       case 'freeze': this.play('freeze'); break;
       case 'ward': this.play('holy'); break;
@@ -460,7 +474,7 @@ export class AudioEngine {
       case 'sell': this.play('sell'); break;
       case 'crown': this.play('crown'); break;
       case 'levelUp': this.play('levelup'); break;
-      case 'ability': this.play('ability'); break;
+      case 'ability': this.play(ev.id === 'ancientTreant' ? 'treant' : 'ability'); break;
       case 'gold': this.play('coin'); break;
       case 'victory': this.play('victory'); break;
       case 'defeat': this.play('defeat'); break;
