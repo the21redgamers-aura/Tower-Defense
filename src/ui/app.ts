@@ -74,7 +74,7 @@ export class App {
 
   applyAudioSettings(): void {
     const s = this.save.settings;
-    audio.configure({ master: s.master, sfx: s.sfx, music: s.music, muted: s.muted });
+    audio.configure({ master: s.master, sfx: s.sfx, music: s.music, voice: s.voice, muted: s.muted });
   }
 
   show(id: ScreenId, opts: { returnTo?: ScreenId } = {}): void {

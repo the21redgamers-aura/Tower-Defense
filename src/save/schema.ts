@@ -14,6 +14,7 @@ export interface Settings {
   master: number;
   sfx: number;
   music: number;
+  voice: number;
   muted: boolean;
   floatingText: boolean;
   screenShake: boolean;
@@ -32,7 +33,7 @@ export interface SaveV1 {
 export type SaveData = SaveV1;
 
 export function defaultSettings(): Settings {
-  return { master: 0.8, sfx: 0.8, music: 0.5, muted: false, floatingText: true, screenShake: true, sandbox: false, showBriefings: true };
+  return { master: 0.8, sfx: 0.8, music: 0.5, voice: 0.9, muted: false, floatingText: true, screenShake: true, sandbox: false, showBriefings: true };
 }
 
 export function defaultMapProgress(): MapProgress {
@@ -66,6 +67,7 @@ export function validateSettings(v: unknown): Settings {
     master: num(v.master, d.master, 0, 1),
     sfx: num(v.sfx, d.sfx, 0, 1),
     music: num(v.music, d.music, 0, 1),
+    voice: num(v.voice, d.voice, 0, 1),
     muted: bool(v.muted, d.muted),
     floatingText: bool(v.floatingText, d.floatingText),
     screenShake: bool(v.screenShake, d.screenShake),

@@ -1,10 +1,29 @@
 import type { GameEvent } from '../engine/events';
 import type { Biome, TowerKind } from '../types';
+import { SAMPLES, VOICE_DIR } from './samples';
 
 export type SfxName =
   | 'bow' | 'thorn' | 'boom' | 'frost' | 'zap' | 'beam' | 'holy' | 'flask' | 'coin' | 'levelup' | 'horn'
   | 'victory' | 'defeat' | 'build' | 'sell' | 'upgrade' | 'leak' | 'click' | 'error' | 'roar' | 'freeze'
-  | 'ability' | 'crown' | 'death' | 'bossDeath';
+  | 'ability' | 'crown' | 'death' | 'bossDeath'
+  // Newer cues: recorded samples where available, otherwise they fall back to a synth voice.
+  | 'hit' | 'deathLarge' | 'deathUndead' | 'hover' | 'treant' | 'waveClear' | 'shrine' | 'reaction' | 'draft'
+  | 'mortarImpact' | 'bossSpider' | 'bossLich' | 'bossDemon';
+
+/** Synth stand-in for cues that have no synth recipe of their own. */
+const SYNTH_ALIAS: Partial<Record<SfxName, SfxName>> = {
+  hit: 'thorn', deathLarge: 'death', deathUndead: 'death', hover: 'click', treant: 'ability', waveClear: 'coin',
+  shrine: 'holy', reaction: 'zap', draft: 'levelup', mortarImpact: 'boom', bossSpider: 'roar', bossLich: 'roar', bossDemon: 'roar',
+};
+
+export interface PlayOpts {
+  /** Playback-rate multiplier (1 = as recorded). Combos use this to climb in pitch. */
+  rate?: number;
+  /** Stereo position, -1 (left) .. 1 (right). */
+  pan?: number;
+  /** Extra volume multiplier. */
+  vol?: number;
+}
 
 interface Limit {
   gap: number;
@@ -34,6 +53,8 @@ export interface AudioSettings {
   master: number;
   sfx: number;
   music: number;
+  /** Narrator volume (0 turns the voice off). */
+  voice: number;
   muted: boolean;
 }
 
@@ -46,13 +67,20 @@ export class AudioEngine {
   private noiseBuf: AudioBuffer | null = null;
   private readonly lastPlay = new Map<SfxName, number>();
   private readonly voices = new Map<SfxName, number[]>();
-  private settings: AudioSettings = { master: 0.8, sfx: 0.8, music: 0.5, muted: false };
+  private settings: AudioSettings = { master: 0.8, sfx: 0.8, music: 0.5, voice: 0.9, muted: false };
   private biome: Biome | null = null;
   private nextChord = 0;
   private chordIdx = 0;
   /** Per-sound pitch wobble so rapid repeats (arrows, coins) don't sound machine-gunned. */
   private vary = 1;
   private reverb: ConvolverNode | null = null;
+  /** Decoded recordings per cue (several takes rotate). */
+  private readonly buffers = new Map<SfxName, AudioBuffer[]>();
+  private readonly lastTake = new Map<SfxName, number>();
+  private readonly voiceCache = new Map<string, AudioBuffer | null>();
+  private voiceSrc: AudioBufferSourceNode | null = null;
+  private duck: GainNode | null = null;
+  private samplesRequested = false;
 
   /** Must be called from a user gesture (browsers block autoplay). Safe to call repeatedly. */
   ensure(): void {
@@ -68,17 +96,20 @@ export class AudioEngine {
         comp.connect(ctx.destination);
         this.master = ctx.createGain();
         this.master.connect(comp);
+        // Everything but the narrator goes through the duck gain, so speech stays clear.
+        this.duck = ctx.createGain();
+        this.duck.connect(this.master);
         this.sfxBus = ctx.createGain();
-        this.sfxBus.connect(this.master);
+        this.sfxBus.connect(this.duck);
         this.musicBus = ctx.createGain();
-        this.musicBus.connect(this.master);
+        this.musicBus.connect(this.duck);
         // A short synthetic hall: everything gets a little room, the music gets more.
         this.reverb = ctx.createConvolver();
         this.reverb.buffer = this.impulse(ctx, 2.4, 2.8);
         const wet = ctx.createGain();
         wet.gain.value = 0.55;
         this.reverb.connect(wet);
-        wet.connect(this.master);
+        wet.connect(this.duck);
         const sfxSend = ctx.createGain();
         sfxSend.gain.value = 0.16;
         this.sfxBus.connect(sfxSend);
@@ -98,6 +129,7 @@ export class AudioEngine {
         this.applyVolumes();
       }
       if (this.ctx.state === 'suspended') void this.ctx.resume();
+      this.loadSamples();
     } catch {
       this.ctx = null;
     }
@@ -129,6 +161,108 @@ export class AudioEngine {
       }
     }
     return buf;
+  }
+
+  // ---------- recorded samples ----------
+
+  private loadSamples(): void {
+    const ctx = this.ctx;
+    if (!ctx || this.samplesRequested || typeof fetch !== 'function') return;
+    this.samplesRequested = true;
+    for (const [name, def] of Object.entries(SAMPLES) as [SfxName, (typeof SAMPLES)[SfxName]][]) {
+      if (!def) continue;
+      for (const file of def.files) {
+        fetch(file)
+          .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+          .then((b) => ctx.decodeAudioData(b))
+          .then((buf) => {
+            const list = this.buffers.get(name) ?? [];
+            list.push(buf);
+            this.buffers.set(name, list);
+          })
+          .catch(() => undefined);
+      }
+    }
+  }
+
+  /** Plays a recorded take if one is loaded. Returns false so the caller can synthesize instead. */
+  private playSample(name: SfxName, o: PlayOpts): boolean {
+    const ctx = this.ctx;
+    const takes = this.buffers.get(name);
+    const def = SAMPLES[name];
+    if (!ctx || !this.sfxBus || !takes || takes.length === 0 || !def) return false;
+    // rotate takes without repeating the last one
+    let i = Math.floor(Math.random() * takes.length);
+    if (takes.length > 1 && i === this.lastTake.get(name)) i = (i + 1) % takes.length;
+    this.lastTake.set(name, i);
+    const buf = takes[i] as AudioBuffer;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const spread = def.pitch ?? 0.06;
+    src.playbackRate.value = (o.rate ?? 1) * (1 - spread / 2 + Math.random() * spread);
+    const g = ctx.createGain();
+    g.gain.value = (def.vol ?? 0.6) * (o.vol ?? 1);
+    let node: AudioNode = g;
+    if (o.pan !== undefined && ctx.createStereoPanner) {
+      const p = ctx.createStereoPanner();
+      p.pan.value = Math.max(-1, Math.min(1, o.pan));
+      g.connect(p);
+      node = p;
+    }
+    src.connect(g);
+    node.connect(this.sfxBus);
+    src.start();
+    return true;
+  }
+
+  // ---------- narrator ----------
+
+  /**
+   * Speaks a narrator line from public/voice/<id>.mp3, ducking everything else.
+   * Silently does nothing if the file is missing. Returns false if a line is already playing.
+   */
+  speak(id: string): boolean {
+    const ctx = this.ctx;
+    if (!ctx || !this.master || this.settings.muted || this.settings.voice <= 0) return false;
+    if (this.voiceSrc) return false;
+    const cached = this.voiceCache.get(id);
+    if (cached === null) return false;
+    if (cached) {
+      this.startVoice(cached);
+      return true;
+    }
+    fetch(`${VOICE_DIR}${id}.mp3`)
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+      .then((b) => ctx.decodeAudioData(b))
+      .then((buf) => {
+        this.voiceCache.set(id, buf);
+        if (!this.voiceSrc) this.startVoice(buf);
+      })
+      .catch(() => this.voiceCache.set(id, null));
+    return true;
+  }
+
+  get speaking(): boolean {
+    return this.voiceSrc !== null;
+  }
+
+  private startVoice(buf: AudioBuffer): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master || !this.duck) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const g = ctx.createGain();
+    g.gain.value = this.settings.voice;
+    src.connect(g);
+    g.connect(this.master);
+    const t = ctx.currentTime;
+    this.duck.gain.setTargetAtTime(0.45, t, 0.08);
+    src.onended = () => {
+      if (this.voiceSrc === src) this.voiceSrc = null;
+      this.duck?.gain.setTargetAtTime(1, ctx.currentTime, 0.25);
+    };
+    this.voiceSrc = src;
+    src.start();
   }
 
   // ---------- synthesis primitives ----------
@@ -189,8 +323,17 @@ export class AudioEngine {
     return true;
   }
 
-  play(name: SfxName): void {
+  play(name: SfxName, opts: PlayOpts = {}): void {
     if (!this.ctx || this.settings.muted) return;
+    if (this.buffers.has(name)) {
+      if (this.allow(name, 0.3)) this.playSample(name, opts);
+      return;
+    }
+    const alias = SYNTH_ALIAS[name];
+    if (alias) {
+      this.play(alias, opts);
+      return;
+    }
     // Jingles keep their tuning; everything else gets a small random detune.
     this.vary = name === 'victory' || name === 'defeat' || name === 'levelup' || name === 'crown' ? 1 : 0.95 + Math.random() * 0.1;
     if (!this.allow(name, 0.3)) return;

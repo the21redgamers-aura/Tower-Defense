@@ -358,7 +358,7 @@ function enemyDetail(d: HTMLElement, k: EnemyKind): void {
 export function renderSettings(app: App, el: HTMLElement): void {
   clear(el);
   const s = app.save.settings;
-  const slider = (label: string, key: 'master' | 'sfx' | 'music'): HTMLElement => {
+  const slider = (label: string, key: 'master' | 'sfx' | 'music' | 'voice'): HTMLElement => {
     const input = h('input', { type: 'range', min: 0, max: 100, value: Math.round(s[key] * 100) });
     input.addEventListener('input', () => {
       s[key] = Number(input.value) / 100;
@@ -387,6 +387,7 @@ export function renderSettings(app: App, el: HTMLElement): void {
           slider('Master volume', 'master'),
           slider('Sound effects', 'sfx'),
           slider('Ambient music', 'music'),
+          slider('Narrator voice', 'voice'),
           toggle('Mute all audio', 'muted'),
           toggle('Floating damage & gold numbers', 'floatingText'),
           toggle('Screen shake', 'screenShake'),
