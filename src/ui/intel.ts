@@ -130,23 +130,13 @@ export function diagnoseLeak(w: World, kind: EnemyKind): string {
   return `Not enough damage on its path. Counter: ${e.counters.split('.')[0] ?? e.counters}.`;
 }
 
-interface LeakCard {
-  kind: EnemyKind;
-  count: number;
-  lives: number;
-  t: number;
-  el: HTMLElement;
-  body: HTMLElement;
-}
-
 interface FoeCard {
   el: HTMLElement;
   t: number;
 }
 
 const SEEN_KEY = 'astralKeep.seenFoes';
-const LEAK_LIFE = 5;
-const FOE_LIFE = 5;
+const FOE_LIFE = 6;
 
 function loadSeen(): Set<string> {
   try {
@@ -171,11 +161,10 @@ function saveSeen(s: Set<string>): void {
  * Pure presentation: reads the World and its events, never mutates the sim.
  */
 export class IntelUi {
-  /** Top-left stack on the stage (leak reports + new foe cards). */
+  /** Top-left stack on the stage: a one-time card the first time you ever meet a foe. */
   readonly el = h('div', { class: 'intel-stack' });
   private readonly tip = h('div', { class: 'intel-tip' });
   private tipFor: HTMLElement | null = null;
-  private leaks: LeakCard[] = [];
   private foes: FoeCard[] = [];
   private readonly matchSeen = new Set<EnemyKind>();
   private readonly everSeen = loadSeen();
@@ -196,16 +185,16 @@ export class IntelUi {
     for (const c of previewCounts(plan)) {
       const def = ENEMIES[c.kind];
       for (const t of threatTags(c.kind)) tags.add(t);
-      const chip = h('span', { class: `pv intel-pv${c.elite ? ' elite' : ''}${def.boss ? ' boss' : ''}`, tabindex: 0 }, img(sprites.enemyIcon(c.kind)), `${c.count}`);
-      chip.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') this.showTip(chip, c.kind, c.elite); });
+      const chip = h('span', { class: `pv intel-pv${c.elite ? ' elite' : ''}${c.gilded ? ' gilded' : ''}${def.boss ? ' boss' : ''}`, tabindex: 0 }, img(sprites.enemyIcon(c.kind)), c.gilded ? '$' : `${c.count}`);
+      chip.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') this.showTip(chip, c.kind, c.elite, c.gilded); });
       chip.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') this.hideTip(); });
-      chip.addEventListener('focus', () => this.showTip(chip, c.kind, c.elite));
+      chip.addEventListener('focus', () => this.showTip(chip, c.kind, c.elite, c.gilded));
       chip.addEventListener('blur', () => this.hideTip());
       chip.addEventListener('pointerdown', (e) => {
         if (e.pointerType === 'mouse') return;
         e.preventDefault();
         if (this.tipFor === chip) this.hideTip();
-        else this.showTip(chip, c.kind, c.elite);
+        else this.showTip(chip, c.kind, c.elite, c.gilded);
       });
       container.append(chip);
     }
@@ -218,9 +207,18 @@ export class IntelUi {
     }
   }
 
-  private showTip(anchor: HTMLElement, kind: EnemyKind, elite: boolean): void {
+  private showTip(anchor: HTMLElement, kind: EnemyKind, elite: boolean, gilded = false): void {
     const e = ENEMIES[kind];
     clear(this.tip);
+    if (gilded) {
+      this.tip.append(
+        h('div', { class: 'it-head' }, img(sprites.enemyIcon(kind)), h('div', null, h('b', null, 'Gilded Courier'), h('div', { class: 'it-stats' }, 'Treasure · costs no lives'))),
+        h('div', { class: 'it-row' }, h('span', { class: 'it-k' }, 'Ability'), 'A fast, tough goblin hauling a sack of gold. If it escapes, the gold goes with it.'),
+        h('div', { class: 'it-row' }, h('span', { class: 'it-k good' }, 'Reward'), 'A big gold bounty if you catch it. Slows and burst damage help.'),
+      );
+      this.placeTip(anchor);
+      return;
+    }
     const stats: string[] = [];
     if (e.armor > 0) stats.push(`${Math.round(e.armor * 100)}% armor`);
     if (e.magicResist > 0) stats.push(`${Math.round(e.magicResist * 100)}% magic resist`);
@@ -231,6 +229,10 @@ export class IntelUi {
       h('div', { class: 'it-row' }, h('span', { class: 'it-k' }, 'Ability'), e.ability),
       h('div', { class: 'it-row' }, h('span', { class: 'it-k good' }, 'Counter'), e.counters),
     );
+    this.placeTip(anchor);
+  }
+
+  private placeTip(anchor: HTMLElement): void {
     const r = anchor.getBoundingClientRect();
     this.tip.classList.add('show');
     const tw = this.tip.offsetWidth || 280;
@@ -245,59 +247,30 @@ export class IntelUi {
     this.tipFor = null;
   }
 
+  /** Remembers the last leak so the hint can explain it. */
+  lastLeak: EnemyKind | null = null;
+
   onEvent(ev: GameEvent): void {
-    if (ev.t === 'leak') this.onLeak(ev.kind, ev.lives);
-  }
-
-  private onLeak(kind: EnemyKind, lives: number): void {
-    const now = this.leaks.find((c) => c.kind === kind && LEAK_LIFE - c.t < 2);
-    if (now) {
-      now.count++;
-      now.lives += lives;
-      now.t = LEAK_LIFE;
-      this.fillLeak(now);
-      now.el.classList.remove('bump');
-      void now.el.offsetWidth;
-      now.el.classList.add('bump');
-      return;
-    }
-    const body = h('div', { class: 'ic-body' });
-    const el = h('div', { class: 'intel-card leak' }, img(sprites.enemyIcon(kind), 'ic-portrait'), body);
-    const card: LeakCard = { kind, count: 1, lives, t: LEAK_LIFE, el, body };
-    this.fillLeak(card);
-    this.leaks.push(card);
-    this.el.prepend(el);
-    while (this.leaks.length > 3) this.leaks.shift()?.el.remove();
-    requestAnimationFrame(() => el.classList.add('show'));
-  }
-
-  private fillLeak(c: LeakCard): void {
-    clear(c.body);
-    const name = ENEMIES[c.kind].name;
-    c.body.append(
-      h('div', { class: 'ic-title' }, h('b', null, c.count > 1 ? `${c.count}× ${name}` : name), ' leaked ', h('span', { class: 'ic-lives' }, `−${c.lives} ${c.lives === 1 ? 'life' : 'lives'}`)),
-      h('div', { class: 'ic-text' }, diagnoseLeak(this.world, c.kind)),
-    );
+    if (ev.t === 'leak') this.lastLeak = ev.kind;
   }
 
   private newFoe(kind: EnemyKind): void {
     const e = ENEMIES[kind];
-    const first = !this.everSeen.has(kind);
-    if (first) {
-      this.everSeen.add(kind);
-      saveSeen(this.everSeen);
-    }
+    // Only ever introduce a foe once; repeat sightings stay quiet.
+    if (this.everSeen.has(kind)) return;
+    this.everSeen.add(kind);
+    saveSeen(this.everSeen);
     const advice = ADVICE[kind] ?? (e.counters.split('.')[0] ?? '');
     const el = h('div', { class: `intel-card foe${e.boss ? ' boss' : ''}` },
       img(sprites.enemyIcon(kind), 'ic-portrait'),
       h('div', { class: 'ic-body' },
-        h('div', { class: 'ic-kicker' }, first ? 'New foe' : 'Foe sighted'),
+        h('div', { class: 'ic-kicker' }, 'New foe'),
         h('div', { class: 'ic-text' }, h('b', null, e.name), `: ${shortAbility(kind)}. ${advice}`),
       ),
     );
     this.foes.push({ el, t: FOE_LIFE });
     this.el.append(el);
-    while (this.foes.length > 2) this.foes.shift()?.el.remove();
+    while (this.foes.length > 1) this.foes.shift()?.el.remove();
     requestAnimationFrame(() => el.classList.add('show'));
   }
 
@@ -310,15 +283,11 @@ export class IntelUi {
       else { this.everSeen.add(en.kind); saveSeen(this.everSeen); }
     }
     if (paused) return;
-    for (const c of this.leaks) c.t -= dt;
     for (const c of this.foes) c.t -= dt;
-    for (const list of [this.leaks, this.foes] as { el: HTMLElement; t: number }[][]) {
-      for (const c of list) {
-        if (c.t < 0.35) c.el.classList.remove('show');
-        if (c.t <= 0) c.el.remove();
-      }
+    for (const c of this.foes) {
+      if (c.t < 0.35) c.el.classList.remove('show');
+      if (c.t <= 0) c.el.remove();
     }
-    this.leaks = this.leaks.filter((c) => c.t > 0);
     this.foes = this.foes.filter((c) => c.t > 0);
     if (this.tipFor && !this.tipFor.isConnected) this.hideTip();
   }

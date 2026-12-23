@@ -23,6 +23,8 @@ export class Enemy {
   flying = false;
   boss = false;
   elite = false;
+  /** Treasure courier: big bounty, costs no lives if it escapes. */
+  gilded = false;
   wave = 0;
   radius = 7;
   move: MoveMode = 'route';
@@ -85,6 +87,7 @@ export class Enemy {
     this.boss = def.boss;
     this.radius = def.radius;
     this.elite = false;
+    this.gilded = false;
     this.poisonStacks = this.poisonDps = this.poisonT = 0;
     this.poisonSrc = this.burnSrc = null;
     this.burnDps = this.burnT = 0;

@@ -306,6 +306,18 @@ export class SpriteCache {
     return s;
   }
 
+  private readonly gildedSets = new Map<EnemyKind, Sprite[]>();
+
+  /** Gold-washed frames for the Gilded Courier (built on first use). */
+  gilded(kind: EnemyKind): Sprite[] {
+    let g = this.gildedSets.get(kind);
+    if (!g) {
+      g = this.enemy(kind).frames.map((f) => tinted(f, '#ffc832', 0.55));
+      this.gildedSets.set(kind, g);
+    }
+    return g;
+  }
+
   tower(kind: TowerKind, tier: number, a: number, b: number): Sprite {
     const key = `${kind}:${tier}:${a}:${b}`;
     let c = this.towers.get(key);

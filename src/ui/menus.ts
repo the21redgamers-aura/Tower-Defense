@@ -11,6 +11,7 @@ import { sprites } from '../render/sprites';
 import { canBuySkill, mapCleared, mapUnlocked, sanitizeSkills, shardsAvailable, shardsEarned, skillRank } from '../save/schema';
 import { DIFFICULTIES, TOWER_KINDS, type EnemyKind, type MapMode, type TowerKind } from '../types';
 import type { App } from './app';
+import { towerTypeBadges } from './tags';
 import { clear, h, img } from './dom';
 import { icon, starRow } from './icons';
 import { paintMenuScene, paintWorldMap } from './scenes';
@@ -339,6 +340,7 @@ function towerDetail(d: HTMLElement, k: TowerKind): void {
   d.append(
     img(sprites.towerIcon(k, def.family === 'linear' ? 5 : 1, def.family === 'dual' ? 4 : 0, def.family === 'dual' ? 2 : 0), 'cx-portrait'),
     h('h2', null, def.name),
+    towerTypeBadges(k, true),
     h('div', { class: 'gold' }, def.role),
     h('p', null, def.desc),
     h('p', { class: 'muted' }, def.lore),
@@ -415,7 +417,7 @@ function recordsBlock(app: App, mapId: number): HTMLElement {
 export function renderSettings(app: App, el: HTMLElement): void {
   clear(el);
   const s = app.save.settings;
-  const slider = (label: string, key: 'master' | 'sfx' | 'music' | 'voice'): HTMLElement => {
+  const slider = (label: string, key: 'master' | 'sfx' | 'music'): HTMLElement => {
     const input = h('input', { type: 'range', min: 0, max: 100, value: Math.round(s[key] * 100) });
     input.addEventListener('input', () => {
       s[key] = Number(input.value) / 100;
@@ -425,7 +427,7 @@ export function renderSettings(app: App, el: HTMLElement): void {
     input.addEventListener('change', () => audio.play('coin'));
     return h('div', { class: 'set-row' }, h('label', null, label), input);
   };
-  const toggle = (label: string, key: 'muted' | 'floatingText' | 'screenShake' | 'reduceMotion' | 'showBriefings' | 'sandbox' | 'heraldSubtitles', note = ''): HTMLElement => {
+  const toggle = (label: string, key: 'muted' | 'floatingText' | 'screenShake' | 'reduceMotion' | 'showBriefings' | 'sandbox', note = ''): HTMLElement => {
     const input = h('input', { type: 'checkbox' });
     input.checked = s[key];
     input.addEventListener('change', () => {
@@ -444,13 +446,11 @@ export function renderSettings(app: App, el: HTMLElement): void {
           slider('Master volume', 'master'),
           slider('Sound effects', 'sfx'),
           slider('Ambient music', 'music'),
-          slider('Narrator voice', 'voice'),
           toggle('Mute all audio', 'muted'),
           toggle('Floating damage & gold numbers', 'floatingText'),
           toggle('Screen shake', 'screenShake'),
           toggle('Reduce flashes & motion', 'reduceMotion', 'Turns off screen flashes, boss slow-motion and shake. Also follows your system "reduce motion" setting.'),
           toggle('Show War Council briefings', 'showBriefings'),
-          toggle('Herald subtitles', 'heraldSubtitles', 'Show Brother Quill\'s lines as on-screen text.'),
           toggle('Sandbox / Unlock All', 'sandbox', 'Unlocks every map, tower and perk and grants +5000 starting gold. Progress still saves normally.'),
         ),
       ),

@@ -7,6 +7,7 @@ import { SHRINE_CHARGE_TIME, type Shrine } from '../engine/shrines';
 import { WIND_UP } from '../engine/telegraph';
 import { towerRange } from '../engine/towers';
 import type { World } from '../engine/world';
+import { vetRank } from '../engine/veteran';
 import type { Biome, TowerKind, Vec } from '../types';
 import { Effects } from './effects';
 import { KeepFx } from './keepStates';
@@ -48,7 +49,7 @@ const towerGround = (t: { ty: number }): number => t.ty * TILE + TILE - 7;
 
 /** Canvas renderer: DPR-aware, smoothly scaled, painted sprites with soft lighting. */
 /** Enemies are drawn a little larger than their hit radius so they read clearly next to towers. */
-const enemyScale = (e: Enemy): number => (e.boss ? 1.1 : 1.3) * (e.elite ? 1.15 : 1);
+const enemyScale = (e: Enemy): number => (e.boss ? 1.1 : 1.3) * (e.elite ? 1.15 : 1) * (e.gilded ? 1.12 : 1);
 
 export class Renderer {
   readonly ctx: CanvasRenderingContext2D;
@@ -586,12 +587,57 @@ export class Renderer {
       ctx.fillStyle = '#ffe08a';
       ctx.fillText(String(t.champion.level), t.x + 12, top - 3.5);
     }
+    const rank = vetRank(t);
+    if (rank > 0) this.drawVeteran(ctx, t.x, gy + 5, rank);
     if (t.haste > 1 || w.elixirT > 0) {
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = 0.5 + 0.3 * Math.sin(this.time * 5 + t.id);
       ctx.drawImage(sprites.glow('#3affc8'), t.x - 16, gy - 4, 8, 8);
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
+    }
+  }
+
+  /** Gilded Courier: a bulging coin sack with a twinkle, so it reads as treasure at a glance. */
+  private drawCourierSack(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+    const a = ctx.globalAlpha;
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#6b4a1c';
+    ctx.strokeStyle = '#2a1a06';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(x, y + 2, 5.5, 5, 0, 0, TAU);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffd34a';
+    ctx.beginPath();
+    ctx.arc(x - 1.5, y - 2.5, 2.2, 0, TAU);
+    ctx.arc(x + 2, y - 3, 2, 0, TAU);
+    ctx.fill();
+    const tw = 0.5 + 0.5 * Math.sin(this.time * 7 + x);
+    ctx.globalAlpha = tw;
+    ctx.fillStyle = '#fffbe0';
+    ctx.fillRect(x + 3.5, y - 7, 1.2, 4);
+    ctx.fillRect(x + 2.3, y - 5.6, 3.6, 1.2);
+    ctx.globalAlpha = a;
+  }
+
+  /** Veteran rank: small gold chevrons on the tower's base plate. */
+  private drawVeteran(ctx: CanvasRenderingContext2D, x: number, y: number, rank: number): void {
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    for (let i = 0; i < rank; i++) {
+      const cy = y - i * 3.2;
+      ctx.beginPath();
+      ctx.moveTo(x - 5, cy);
+      ctx.lineTo(x, cy - 3);
+      ctx.lineTo(x + 5, cy);
+      ctx.strokeStyle = 'rgba(30,18,4,0.85)';
+      ctx.lineWidth = 3.4;
+      ctx.stroke();
+      ctx.strokeStyle = rank >= 3 ? '#ffe9a0' : '#e8b84a';
+      ctx.lineWidth = 1.7;
+      ctx.stroke();
     }
   }
 
@@ -611,11 +657,11 @@ export class Renderer {
     const lift = e.flying ? 18 + Math.sin(this.time * 3 + e.id) * 2 : 0;
     const flip = e.facing < 0;
     softShadow(ctx, x, feet, frame.w * 0.26 * scale * (e.flying ? 0.8 : 1), frame.w * 0.08 * scale + 1, e.flying ? 0.22 : 0.4);
-    if (e.elite || e.boss) {
+    if (e.elite || e.boss || e.gilded) {
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.35 + 0.1 * Math.sin(this.time * 4 + e.id);
-      const r = frame.w * 0.55 * scale;
-      ctx.drawImage(sprites.glow(e.boss ? '#ff3a5a' : '#ffd24a'), x - r, feet - lift - frame.h * 0.45 * scale - r, r * 2, r * 2);
+      ctx.globalAlpha = (e.gilded ? 0.55 : 0.35) + 0.1 * Math.sin(this.time * (e.gilded ? 8 : 4) + e.id);
+      const r = frame.w * (e.gilded ? 0.7 : 0.55) * scale;
+      ctx.drawImage(sprites.glow(e.boss ? '#ff3a5a' : e.gilded ? '#ffe066' : '#ffd24a'), x - r, feet - lift - frame.h * 0.45 * scale - r, r * 2, r * 2);
       ctx.globalCompositeOperation = 'source-over';
     }
     const squash = ksx !== 1 || ksy !== 1;
@@ -627,6 +673,12 @@ export class Renderer {
     }
     ctx.globalAlpha = e.phaseT > 0 ? 0.35 : set.alpha;
     drawSprite(ctx, frame, x, feet - lift, scale, flip);
+    if (e.gilded) {
+      ctx.globalAlpha = 0.7 + 0.15 * Math.sin(this.time * 6 + e.id);
+      drawSprite(ctx, sprites.gilded(e.kind)[fi] as Sprite, x, feet - lift, scale, flip);
+      ctx.globalAlpha = 1;
+    }
+    if (e.gilded) this.drawCourierSack(ctx, x + (flip ? 7 : -7), feet - lift - frame.h * 0.5 * scale);
     if (e.frozenT > 0) {
       ctx.globalAlpha = 0.75;
       drawSprite(ctx, set.frozen[fi] as Sprite, x, feet - lift, scale, flip);

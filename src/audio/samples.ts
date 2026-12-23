@@ -1,8 +1,5 @@
 import type { SfxName } from './audio';
 
-/** Where narrator lines live (public/voice/<line id>.mp3). */
-export const VOICE_DIR = './voice/';
-
 export interface SampleDef {
   /** One or more takes, served from public/. Takes rotate so repeats don't sound identical. */
   files: string[];

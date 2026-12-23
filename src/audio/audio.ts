@@ -1,6 +1,6 @@
 import type { GameEvent } from '../engine/events';
 import type { Biome, BossKind, EnemyKind, TowerKind } from '../types';
-import { SAMPLES, VOICE_DIR } from './samples';
+import { SAMPLES } from './samples';
 
 export type SfxName =
   | 'bow' | 'thorn' | 'boom' | 'frost' | 'zap' | 'beam' | 'holy' | 'flask' | 'coin' | 'levelup' | 'horn'
@@ -89,8 +89,6 @@ export class AudioEngine {
   /** Decoded recordings per cue (several takes rotate). */
   private readonly buffers = new Map<SfxName, AudioBuffer[]>();
   private readonly lastTake = new Map<SfxName, number>();
-  private readonly voiceCache = new Map<string, AudioBuffer | null>();
-  private voiceSrc: AudioBufferSourceNode | null = null;
   private duck: GainNode | null = null;
   private samplesRequested = false;
 
@@ -225,56 +223,6 @@ export class AudioEngine {
     node.connect(this.sfxBus);
     src.start();
     return true;
-  }
-
-  // ---------- narrator ----------
-
-  /**
-   * Speaks a narrator line from public/voice/<id>.mp3, ducking everything else.
-   * Silently does nothing if the file is missing. Returns false if a line is already playing.
-   */
-  speak(id: string): boolean {
-    const ctx = this.ctx;
-    if (!ctx || !this.master || this.settings.muted || this.settings.voice <= 0) return false;
-    if (this.voiceSrc) return false;
-    const cached = this.voiceCache.get(id);
-    if (cached === null) return false;
-    if (cached) {
-      this.startVoice(cached);
-      return true;
-    }
-    fetch(`${VOICE_DIR}${id}.mp3`)
-      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
-      .then((b) => ctx.decodeAudioData(b))
-      .then((buf) => {
-        this.voiceCache.set(id, buf);
-        if (!this.voiceSrc) this.startVoice(buf);
-      })
-      .catch(() => this.voiceCache.set(id, null));
-    return true;
-  }
-
-  get speaking(): boolean {
-    return this.voiceSrc !== null;
-  }
-
-  private startVoice(buf: AudioBuffer): void {
-    const ctx = this.ctx;
-    if (!ctx || !this.master || !this.duck) return;
-    const src = ctx.createBufferSource();
-    src.buffer = buf;
-    const g = ctx.createGain();
-    g.gain.value = this.settings.voice;
-    src.connect(g);
-    g.connect(this.master);
-    const t = ctx.currentTime;
-    this.duck.gain.setTargetAtTime(0.45, t, 0.08);
-    src.onended = () => {
-      if (this.voiceSrc === src) this.voiceSrc = null;
-      this.duck?.gain.setTargetAtTime(1, ctx.currentTime, 0.25);
-    };
-    this.voiceSrc = src;
-    src.start();
   }
 
   // ---------- synthesis primitives ----------
@@ -457,6 +405,7 @@ export class AudioEngine {
     switch (ev.t) {
       case 'fire': this.play(FIRE_SOUND[ev.tower]); break;
       case 'death':
+        if (ev.gilded) { this.play('sell'); this.play('coin', { rate: 1.2 }); }
         if (ev.boss) this.play('bossDeath');
         else this.play(DEATH_SOUND[ev.kind] ?? 'death', { rate: this.comboRate });
         break;
@@ -474,6 +423,7 @@ export class AudioEngine {
       case 'sell': this.play('sell'); break;
       case 'crown': this.play('crown'); break;
       case 'levelUp': this.play('levelup'); break;
+      case 'veteran': this.play('upgrade', { vol: 0.6, rate: 1.15 }); break;
       case 'ability': this.play(ev.id === 'ancientTreant' ? 'treant' : 'ability'); break;
       case 'gold': this.play('coin'); break;
       case 'victory': this.play('victory'); break;

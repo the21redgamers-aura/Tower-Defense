@@ -6,6 +6,7 @@ import type { Enemy, Tower } from './entities';
 import { spawnEnemy } from './enemies';
 import { mirrorBlocks, mirrorOnHit } from './newEnemies';
 import { shrineBountyMult } from './shrines';
+import { VET_KILLS, vetRank } from './veteran';
 import type { World } from './world';
 
 export interface MitigationTarget {
@@ -85,10 +86,11 @@ export function killEnemy(w: World, e: Enemy, src: Tower | null): void {
   const bounty = Math.max(1, Math.floor(e.bounty * shrineBountyMult(w)));
   w.gold += bounty;
   w.totalKills++;
-  w.emit({ t: 'death', kind: e.kind, x: e.x, y: e.y, bounty, boss: e.boss });
+  w.emit({ t: 'death', kind: e.kind, x: e.x, y: e.y, bounty, boss: e.boss, gilded: e.gilded });
   boonsOnKill(w, e, bounty);
   if (src) {
     src.kills++;
+    if ((VET_KILLS as readonly number[]).includes(src.kills)) w.emit({ t: 'veteran', x: src.x, y: src.y, rank: vetRank(src) });
     if (src.champion) addChampionXp(w, src, 25);
     if (src.stats.goldOnKill > 0 && w.siphonThisWave < SIPHON_CAP_PER_WAVE) {
       const g = Math.min(src.stats.goldOnKill, SIPHON_CAP_PER_WAVE - w.siphonThisWave);

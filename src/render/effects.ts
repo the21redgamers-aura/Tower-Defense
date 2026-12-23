@@ -84,6 +84,7 @@ export class Effects {
   readonly zaps: Zap[] = [];
   shake = 0;
   flash = 0;
+  private readonly namedReactions = new Set<string>();
   flashColor = '#ffffff';
   private seed = 1;
 
@@ -157,7 +158,11 @@ export class Effects {
         break;
       case 'death':
         this.burst(ev.x, ev.y, ev.boss ? 60 : 8, DEATH_COLORS[ev.kind] ?? '#ffffff', ev.boss ? 160 : 70, ev.boss ? 1.2 : 0.5, ev.boss ? 4 : 2, ev.boss);
-        if (opt.floatingText) this.float(ev.x, ev.y - 10, `+${ev.bounty}`, '#ffd23a', 7, 0.8);
+        if (ev.gilded) {
+          this.burst(ev.x, ev.y, 26, '#ffd34a', 120, 0.9, 3, true);
+          this.ring(ev.x, ev.y, 4, 40, '#ffe066', 0.5, 3);
+          this.float(ev.x, ev.y - 18, `+${ev.bounty} TREASURE`, '#ffe066', 11, 1.4);
+        } else if (opt.floatingText) this.float(ev.x, ev.y - 10, `+${ev.bounty}`, '#ffd23a', 7, 0.8);
         if (ev.boss) {
           this.flash = 0.6;
           this.flashColor = '#ffffff';
@@ -212,6 +217,13 @@ export class Effects {
         this.ring(ev.x, ev.y, 4, 46, '#ffd23a', 0.6, 3);
         this.float(ev.x, ev.y - 50, `LEVEL ${ev.level}!`, '#ffe98a', 10, 1.4);
         break;
+      case 'courierEscaped':
+        this.float(ev.x, ev.y - 16, 'Courier escaped', '#c8b88a', 8, 1.2);
+        break;
+      case 'veteran':
+        this.ring(ev.x, ev.y, 4, 36, '#e8b84a', 0.5, 2);
+        this.float(ev.x, ev.y - 50, ev.rank >= 3 ? 'ELITE VETERAN' : 'VETERAN', '#ffe08a', 9, 1.2);
+        break;
       case 'ability':
         this.ring(ev.x, ev.y, 6, 140, '#fff2a8', 0.7, 4);
         this.flash = Math.max(this.flash, 0.3);
@@ -237,7 +249,11 @@ export class Effects {
         break;
       case 'reaction':
         this.burst(ev.x, ev.y, 10, ev.color, 80, 0.45, 2, true);
-        if (opt.floatingText) this.float(ev.x, ev.y - 24, ev.name, ev.color, 10, 1.1);
+        // Name a reaction the first time it happens this match; after that the burst says enough.
+        if (opt.floatingText && !this.namedReactions.has(ev.name)) {
+          this.namedReactions.add(ev.name);
+          this.float(ev.x, ev.y - 24, ev.name, ev.color, 10, 1.1);
+        }
         break;
       case 'bossTelegraph':
         this.float(ev.x, ev.y - 46, `${ev.name.toUpperCase()}!`, '#ff8090', 10, ev.dur);

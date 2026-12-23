@@ -9,7 +9,7 @@ export type GameEvent =
   | { t: 'beam'; x1: number; y1: number; x2: number; y2: number; power: number }
   | { t: 'zap'; pts: number[]; heavy: boolean }
   | { t: 'damage'; x: number; y: number; amount: number; crit: boolean }
-  | { t: 'death'; kind: EnemyKind; x: number; y: number; bounty: number; boss: boolean }
+  | { t: 'death'; kind: EnemyKind; x: number; y: number; bounty: number; boss: boolean; gilded?: boolean }
   | { t: 'leak'; lives: number; kind: EnemyKind }
   | { t: 'gold'; x: number; y: number; amount: number }
   | { t: 'waveStart'; wave: number; boss: BossKind | null; mutators: MutatorId[] }
@@ -30,11 +30,13 @@ export type GameEvent =
   | { t: 'sell'; x: number; y: number; refund: number }
   | { t: 'crown'; x: number; y: number }
   | { t: 'levelUp'; x: number; y: number; level: number }
+  | { t: 'veteran'; x: number; y: number; rank: number }
   | { t: 'ability'; id: AbilityId; x: number; y: number }
   | { t: 'starfall'; x: number; y: number }
   | { t: 'boon'; id: string }
   | { t: 'shake'; amount: number }
   | { t: 'reaction'; name: string; x: number; y: number; color: string }
+  | { t: 'courierEscaped'; x: number; y: number }
   | { t: 'victory' }
   | { t: 'defeat' }
   | { t: 'error'; message: string };

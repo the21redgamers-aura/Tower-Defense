@@ -34,6 +34,13 @@ const PATHS = {
   map: '<path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20z" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linejoin="round"/><path d="M9 4v13.5M15 6.5V20" stroke="currentColor" stroke-width="1.5"/>',
   arrowUp: '<path d="M12 19V6M6 11l6-6 6 6" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
   hourglass: '<path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linecap="round"/>',
+  // Tower type symbols (match BoonTag)
+  flame: '<path d="M12 2.5c.8 3.4 5.5 5.6 5.5 11a5.5 5.5 0 0 1-11 0c0-2.6 1.3-4.2 2.6-5.4.2 1.8 1 2.9 2 3.4-.4-3.4.2-6.3.9-9z" fill="currentColor"/><path d="M12 13.5c1.4 1.2 2.4 2.3 2.4 3.9a2.4 2.4 0 0 1-4.8 0c0-1.3.9-2.4 2.4-3.9z" fill="rgba(0,0,0,.25)"/>',
+  frost: '<path d="M12 2.5v19M3.8 7.2l16.4 9.6M3.8 16.8l16.4-9.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="m9.5 4 2.5 2.5L14.5 4M9.5 20l2.5-2.5 2.5 2.5" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  arcane: '<path d="M12 2.5 14.2 9.8 21.5 12l-7.3 2.2L12 21.5l-2.2-7.3L2.5 12l7.3-2.2z" fill="currentColor"/><circle cx="12" cy="12" r="2.2" fill="rgba(0,0,0,.35)"/>',
+  iron: '<path d="M3 8h14.5c0 2.6 1.6 3.6 3.5 4v1.5H15l-1 2.5h2.5v3h-9v-3H10L9 13.5H6C4.3 13.5 3 11 3 8z" fill="currentColor"/>',
+  wild: '<path d="M19.5 4.5C10 4.5 4.5 9 4.5 15.5c0 1.6.4 3 .9 4 1-4.6 4-8.3 8.6-10.5-3.7 2.6-6 6-7 10.2 1 .5 2.1.8 3.3.8 6.2 0 9.2-6.5 9.2-15.5z" fill="currentColor"/>',
+  holy: '<ellipse cx="12" cy="5.5" rx="6" ry="2" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M12 9.5v12M7 13.5h10" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>',
 } as const;
 
 export type IconName = keyof typeof PATHS;

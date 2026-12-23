@@ -22,10 +22,11 @@ import { TARGET_MODES, TOWER_KINDS, type Difficulty, type MapDef, type TargetMod
 import type { App } from './app';
 import { clear, h, img, setText } from './dom';
 import { icon, starRow } from './icons';
-import { Herald } from './herald';
 import { BOON_BY_ID, CONSTELLATIONS, RARITY_NAME, REROLL_COST, type BoonDef } from '../data/boons';
 import { canRerollBoons } from '../engine/boons';
-import { IntelUi } from './intel';
+import { diagnoseLeak, IntelUi } from './intel';
+import { boonTargetTags, TAG_BLURB, tagBadge, towersWithTag, towerTypeBadges, vetLabel } from './tags';
+import { VET_DMG, VET_KILLS } from '../engine/veteran';
 import { SHRINE_CHARGE_TIME, SHRINE_CHOICES, SHRINE_INFO, type ShrineChoice } from '../engine/shrines';
 import { commitMatchEnd, matchConfigFor, MatchTracker, type MatchOptions } from './matchTracker';
 
@@ -54,6 +55,9 @@ export class GameSession {
   private hint: Hint | null = null;
   private hintWasPaused = false;
   private hintCard!: HTMLElement;
+  /** The last hint's marker, kept on the map after the card closes until the player acts. */
+  private hintFollow: Hint | null = null;
+  private hintFollowT = 0;
   private hBulb!: HTMLButtonElement;
   private speed = 1;
   private placing: TowerKind | null = null;
@@ -93,7 +97,6 @@ export class GameSession {
   private readonly champXp: HTMLElement;
   private readonly abilBtns: { btn: HTMLButtonElement; mask: HTMLElement; txt: HTMLElement; name: HTMLElement }[] = [];
   private previewKey = '';
-  private readonly herald: Herald;
   /** An Astral Boon draft is on screen: the simulation waits for the pick. */
   private drafting = false;
   private readonly intel: IntelUi;
@@ -170,8 +173,6 @@ export class GameSession {
     this.hintCard = h('div', { class: 'hintcard' });
     this.intel = new IntelUi(this.world);
     this.stage = h('div', { class: 'stage' }, this.backdrop, canvas, h('div', { class: 'overlay-top' }, this.bossBar, this.banner), this.champBar, this.hintCard, this.toastEl, this.intel.el);
-    this.herald = new Herald(this.world, () => this.app.save.settings.heraldSubtitles);
-    this.stage.append(this.herald.el);
     this.side = h('div', { class: 'side' });
     el.append(hud, h('div', { class: 'game-main' }, this.stage, this.side));
 
@@ -245,7 +246,6 @@ export class GameSession {
     if (!this.paused && !this.drafting && !this.ended) this.alpha = this.loop.advance(dt * slow);
     const evs = this.world.drainEvents();
     for (const ev of evs) this.onEvent(ev);
-    this.herald.frame(dt, evs, this.paused);
     this.tracker.observe(this.world);
     if (!this.ended && this.world.state !== 'playing') this.finish();
     if (!this.ended && !this.drafting && this.world.boons.draft) this.openDraft();
@@ -259,6 +259,7 @@ export class GameSession {
       hint: this.hintMarker(),
     }, fxDt);
     this.stepHint();
+    if (this.hintFollow && !this.paused && (this.hintFollowT -= dt) <= 0) this.hintFollow = null;
     this.intel.update(dt, this.paused || this.ended);
     this.updateHud(false);
     if (this.toastT > 0) {
@@ -291,7 +292,6 @@ export class GameSession {
         break;
       }
       case 'waveClear':
-        if (ev.interest > 0 || ev.heal > 0) this.toast(`Wave ${ev.wave} cleared: +${ev.bonus}g${ev.interest ? `, +${ev.interest}g interest` : ''}${ev.heal ? `, +${ev.heal} lives` : ''}`, false);
         this.sideDirty = true;
         break;
       case 'error':
@@ -303,10 +303,12 @@ export class GameSession {
         this.showBanner(ev.name, ENEMIES[ev.kind].name);
         break;
       case 'levelUp':
+      case 'veteran':
       case 'crown':
       case 'build':
       case 'upgrade':
       case 'sell':
+        this.hintFollow = null;
         this.sideDirty = true;
         break;
       default:
@@ -366,30 +368,21 @@ export class GameSession {
   private presentHint(hint: Hint): void {
     this.hint = hint;
     audio.play('upgrade');
-    const doIt = hint.cmd
-      ? h('button', { class: 'primary', onclick: () => this.followHint() }, icon('check'), 'Do it')
-      : null;
+    // Advice only: the player makes the move themselves. The marker on the map shows where.
+    const leak = this.intel.lastLeak;
     this.showHintCard(
       h('div', { class: 'hc-title' }, icon('bulb'), hint.title),
       h('div', { class: 'hc-reason' }, hint.reason),
+      hint.cmd ? h('div', { class: 'hc-reason muted' }, 'The glowing ring on the map marks the spot.') : null,
+      leak ? h('div', { class: 'hc-reason' }, h('b', null, `Last leak (${ENEMIES[leak].name}): `), diagnoseLeak(this.world, leak)) : null,
       hint.approximate ? h('div', { class: 'hc-reason muted' }, 'Best guess: this battle could not be replayed exactly.') : null,
-      h('div', { class: 'row' }, h('button', { class: 'small', onclick: () => this.closeHint() }, hint.cmd ? 'Not now' : 'Got it'), h('div', { class: 'spacer' }), doIt),
+      h('div', { class: 'row' }, h('div', { class: 'spacer' }), h('button', { class: 'primary small', onclick: () => this.closeHint() }, icon('check'), 'Got it')),
     );
   }
 
-  private followHint(): void {
-    const hint = this.hint;
-    if (!hint?.cmd) return this.closeHint();
-    const ok = this.world.apply({ ...hint.cmd, tick: this.world.ticks });
-    if (ok) {
-      if (hint.towerId !== undefined) this.selected = this.world.towerById(hint.towerId);
-      else if (hint.action === 'build') this.selected = this.world.towers[this.world.towers.length - 1] ?? null;
-      this.sideDirty = true;
-    } else this.toast('That move is no longer possible. Ask again for a fresh hint.', true);
-    this.closeHint();
-  }
-
   private closeHint(): void {
+    // Leave the marker up so the player can follow the advice themselves.
+    if (this.hint?.cmd) { this.hintFollow = this.hint; this.hintFollowT = 15; }
     this.hint = null;
     this.hintCard.classList.remove('show');
     if (this.paused && !this.hintWasPaused) this.togglePause();
@@ -405,7 +398,7 @@ export class GameSession {
   }
 
   private hintMarker(): { x: number; y: number; r: number } | null {
-    const hint = this.hint;
+    const hint = this.hint ?? this.hintFollow;
     if (!hint) return null;
     if (hint.tx !== undefined && hint.ty !== undefined) return { x: hint.tx * TILE + TILE / 2, y: hint.ty * TILE + TILE / 2, r: 15 };
     if (hint.towerId !== undefined) {
@@ -531,6 +524,7 @@ export class GameSession {
     else if (k === 'w' || k === 'W') this.ability(1);
     else if (k === 'n' || k === 'N') this.callWave();
     else if (k === 'h' || k === 'H') this.askHint();
+    else if (k === 'g' || k === 'G') this.openTowerGuide();
     else if (k === 'u' || k === 'U') this.upgradeSelected(null);
     else if (k === 'Backspace' || k === 'Delete') this.sellSelected();
     else if (k === 'Escape') {
@@ -682,7 +676,8 @@ export class GameSession {
       this.renderInspector(t);
       return;
     }
-    side.append(h('h3', null, 'Build'));
+    side.append(h('div', { class: 'side-head' }, h('h3', null, 'Build'),
+      h('button', { class: 'small guide-btn', title: 'Tower Guide (G): what every tower and type does', onclick: () => this.openTowerGuide() }, icon('book'), 'Guide')));
     for (const k of TOWER_KINDS) {
       const def = TOWERS[k];
       const unlocked = w.mods.unlocked.has(k);
@@ -691,7 +686,7 @@ export class GameSession {
         class: `build-btn${this.placing === k ? ' sel' : ''}${unlocked ? '' : ' locked'}`,
         title: unlocked ? `${def.name}: ${def.desc}` : 'Unlock in the Astral Skill Tree',
         onclick: () => this.selectPlacing(k),
-      }, img(sprites.towerIcon(k, 1)), h('span', { class: 'nm' }, def.name), h('span', { class: 'cost' }, unlocked ? `${cost}g · ${def.role}` : 'Unlock in Skill Tree'));
+      }, img(sprites.towerIcon(k, 1)), h('span', { class: 'nm' }, def.name, towerTypeBadges(k)), h('span', { class: 'cost' }, unlocked ? `${cost}g · ${def.role}` : 'Unlock in Skill Tree'));
       if (unlocked) this.gated.push({ el: btn, ok: () => w.gold >= cost || this.placing === k });
       side.append(btn);
     }
@@ -712,6 +707,7 @@ export class GameSession {
         h('div', null,
           h('div', { class: 'insp-name' }, t.champion ? icon('crown') : null, tierName),
           h('div', { class: 'muted', style: 'font-size:11px' }, isDual ? `Path ${t.pathA}-${t.pathB}` : `Tier ${t.tier}`),
+          towerTypeBadges(t.kind, true),
           t.champion ? h('div', { class: 'gold', style: 'font-size:11px' }, `Ascendant Champion Lv ${t.champion.level}`) : null,
         ),
       ),
@@ -722,6 +718,7 @@ export class GameSession {
         h('span', { class: 'k' }, 'Rate'), h('span', null, `${towerRate(w, t).toFixed(2)}/s`),
         h('span', { class: 'k' }, 'Air'), h('span', null, t.stats.hitsAir ? 'Yes' : 'No'),
         h('span', { class: 'k' }, 'Kills'), h('span', null, String(t.kills)),
+        h('span', { class: 'k' }, 'Veteran'), h('span', { title: `Towers earn a rank at ${VET_KILLS.join(', ')} kills. Each rank adds +${Math.round(VET_DMG * 100)}% damage.` }, vetLabel(t)),
       ),
     );
     const reso = resonanceHint(t.kind);
@@ -798,10 +795,68 @@ export class GameSession {
       h('div', { class: 'boon-key' }, String(key)),
       h('div', { class: 'boon-rarity' }, def.pact ? `Pact · ${RARITY_NAME[def.rarity]}` : RARITY_NAME[def.rarity]),
       h('div', { class: 'boon-name' }, def.name),
-      h('div', { class: 'boon-tags' }, ...def.tags.map((t) => h('span', { class: `boon-tag t-${t}` }, t))),
+      h('div', { class: 'boon-tags' }, ...def.tags.map((t) => tagBadge(t))),
       h('div', { class: 'boon-desc' }, def.desc),
+      this.boonAffects(def),
       def.drawback ? h('div', { class: 'boon-drawback' }, def.drawback) : null,
       h('div', { class: 'boon-flavor' }, def.flavor),
+    );
+  }
+
+  /** One screen that explains every tower and every tower type. The battle holds while it is open. */
+  private openTowerGuide(): void {
+    if (this.ended || document.querySelector('.modal-back')) return;
+    audio.play('click');
+    const wasDrafting = this.drafting;
+    this.drafting = true;
+    this.loop.reset();
+    let closeFn = (): void => {};
+    const done = (): void => {
+      closeFn();
+      this.drafting = wasDrafting;
+      this.loop.reset();
+    };
+    const w = this.world;
+    const types = (['Wild', 'Iron', 'Flame', 'Frost', 'Arcane', 'Holy'] as const).map((t) =>
+      h('div', { class: 'tg-type' }, tagBadge(t), h('span', { class: 'tg-blurb' }, TAG_BLURB[t]),
+        h('span', { class: 'tg-list' }, towersWithTag(t).map((k) => TOWERS[k].name.split(' ').pop()).join(', '))));
+    const cards = TOWER_KINDS.map((k) => {
+      const def = TOWERS[k];
+      const unlocked = w.mods.unlocked.has(k);
+      return h('div', { class: `tg-card${unlocked ? '' : ' locked'}` },
+        img(sprites.towerIcon(k, 1), 'tg-icon'),
+        h('div', { class: 'tg-body' },
+          h('div', { class: 'tg-name' }, def.name, towerTypeBadges(k, true)),
+          h('div', { class: 'tg-role gold' }, def.role),
+          h('div', { class: 'tg-desc' }, def.desc),
+          h('div', { class: 'tg-meta muted' }, `${buildCost(def)}g · ${def.base.dmgType} damage · ${def.base.hitsAir ? 'hits air' : 'ground only'}${unlocked ? '' : ' · locked (Skill Tree)'}`),
+        ));
+    });
+    closeFn = this.app.modal((close) => {
+      closeFn = close;
+      return h('div', { class: 'tower-guide' },
+        h('div', { class: 'row' }, h('h2', null, icon('book'), ' Tower Guide'), h('div', { class: 'spacer' }), h('button', { class: 'small', onclick: done }, icon('close'), 'Close')),
+        h('p', { class: 'muted' }, 'Every tower has a type symbol. Power-ups that say "Iron towers" or "Flame towers" boost every tower with that symbol. Some towers have two types and count for both.'),
+        h('h3', null, 'Types'),
+        h('div', { class: 'tg-types' }, ...types),
+        h('h3', null, 'Towers'),
+        h('div', { class: 'tg-grid' }, ...cards),
+      );
+    }, false, done);
+  }
+
+  /** "Affects: [icon] Dwarven Mortar (you have 2)" so tag-scoped power-ups name real towers. */
+  private boonAffects(def: BoonDef): HTMLElement | null {
+    const tags = boonTargetTags(def);
+    if (!tags.length) return null;
+    const kinds = [...new Set(tags.flatMap((t) => towersWithTag(t)))];
+    const owned = (k: TowerKind): number => this.world.towers.filter((t) => !t.sold && t.kind === k).length;
+    return h('div', { class: 'boon-affects' },
+      h('span', { class: 'muted' }, 'Affects '),
+      ...kinds.map((k) => {
+        const n = owned(k);
+        return h('span', { class: `ba-tower${n ? ' have' : ''}`, title: TOWERS[k].role }, img(sprites.towerIcon(k, 1)), TOWERS[k].name, h('span', { class: 'ba-n' }, n ? ` ×${n}` : ''));
+      }),
     );
   }
 
@@ -983,6 +1038,23 @@ export class GameSession {
     window.setTimeout(() => this.showResults(won, starCount, shards, isFinale), 900);
   }
 
+  /** The three towers that dealt the most damage this match. */
+  private topTowers(): HTMLElement | null {
+    const list = this.world.towers.filter((t) => t.damageDealt > 0).sort((a, b) => b.damageDealt - a.damageDealt).slice(0, 3);
+    if (!list.length) return null;
+    const total = this.world.towers.reduce((a, t) => a + t.damageDealt, 0) || 1;
+    return h('div', { class: 'top-towers' },
+      h('div', { class: 'tt-head muted' }, 'Top towers'),
+      ...list.map((t, i) => h('div', { class: 'tt-row' },
+        h('span', { class: 'tt-rank' }, `#${i + 1}`),
+        img(sprites.towerIcon(t.kind, t.tier, t.pathA, t.pathB)),
+        h('span', { class: 'tt-name' }, TOWERS[t.kind].name, t.sold ? h('span', { class: 'muted' }, ' (sold)') : null),
+        towerTypeBadges(t.kind),
+        h('span', { class: 'tt-stat' }, `${Math.round((t.damageDealt / total) * 100)}% dmg · ${t.kills} kills`),
+      )),
+    );
+  }
+
   private showResults(won: boolean, starCount: number, shards: number, finale: boolean): void {
     if (this.app.session !== this) return;
     const w = this.world;
@@ -999,8 +1071,10 @@ export class GameSession {
           h('span', { class: 'k' }, 'Shards gained'), h('span', { class: 'gold' }, icon('shard'), ` ${shards}`),
         ),
         this.endless ? h('div', { class: 'muted', style: 'text-align:center' }, `Personal best: wave ${this.app.save.maps[this.map.id]?.endlessBest ?? 0}`) : null,
+        this.topTowers(),
         this.resultNotes,
-        !won && !this.endless ? h('p', { class: 'muted' }, 'Tip: check the Codex for enemy counters, and spend Astral Shards in the Skill Tree.') : null,
+        !won && this.intel.lastLeak ? h('p', { class: 'muted', style: 'text-align:center' }, h('b', null, `Why ${ENEMIES[this.intel.lastLeak].name} got through: `), diagnoseLeak(w, this.intel.lastLeak)) : null,
+        !won && !this.endless ? h('p', { class: 'muted' }, 'Tip: open the Tower Guide (G) to see what each tower is good against, and spend Astral Shards in the Skill Tree.') : null,
       );
       const row = h('div', { class: 'row' });
       row.append(h('button', { onclick: () => { close(); this.app.startMatch(this.map.id, this.diff, this.endless, this.opts); } }, icon('refresh'), 'Retry'));

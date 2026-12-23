@@ -18,6 +18,9 @@ export const STATUS_INFO: readonly InfoEntry[] = [
 ];
 
 export const MECHANICS: readonly { name: string; text: string }[] = [
+  { name: 'Tower Types', text: 'Every tower carries one or two type symbols: Wild, Iron, Flame, Frost, Arcane or Holy. Power-ups that boost "Iron towers" or "Flame towers" apply to every tower with that symbol, and collecting several power-ups of one type completes a constellation. Press G in battle for the Tower Guide.' },
+  { name: 'Veteran Towers', text: 'Towers earn veteran ranks from their own kills: at 25, 75 and 180 kills. Each rank adds +5% damage and a gold chevron on the tower\'s base. Selling a tower loses its rank.' },
+  { name: 'Gilded Courier', text: 'From wave 3 on, a goblin hauling a sack of gold sometimes joins a wave (never a boss wave). It is quick and tough but pays a big bounty, and it costs no lives if it escapes: the gold just goes with it. Look for the $ chip in the Next wave preview.' },
   { name: 'Moon Shrines', text: 'Every map has one Moon Shrine: a stone plinth that charges over 60 seconds. When it glows, click it and choose one gift: Moon Mend (+1 life), Lunar Hush (every monster slowed 40% for 5s, bosses 20%) or Silver Tide (+40% kill gold for 10s). Nothing can be built on the shrine tile.' },
   { name: 'Boss Wind-ups', text: 'Bosses never strike without warning. Before Web Spit, Raise Legion or Abyssal Roar, the boss plants itself for 1.5 seconds and a red ring marks exactly what will be hit. Each boss also unleashes its signature move the moment it drops below 60% and 30% health. Towers outside the ring are safe.' },
   { name: 'Damage & Armor', text: 'Physical damage is reduced by armor (minus 10% per Shred stack and any armor pierce), capped at 75%. Magic damage is reduced by magic resistance. Holy damage ignores both. Shadow Wraiths take +50% from magic and holy.' },

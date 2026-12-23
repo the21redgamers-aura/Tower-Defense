@@ -15,6 +15,7 @@ export interface SpawnOpts {
   from?: Enemy;
   offset?: number;
   elite?: boolean;
+  gilded?: boolean;
   hpMult?: number;
   speedMult?: number;
   armorAdd?: number;
@@ -41,6 +42,15 @@ export function spawnEnemy(w: World, kind: EnemyKind, wave: number, opts: SpawnO
   e.bounty = def.bounty * bountyScale(wave) * diff.goldMult * (e.elite ? 2 : 1) * Math.pow(1 / w.map.budgetMult, 0.6);
   e.lives = def.lives;
   if (e.elite) e.radius = Math.round(def.radius * 1.2);
+  if (opts.gilded) {
+    // Treasure courier: tough and quick, pays a fortune, and slips away harmlessly if missed.
+    e.gilded = true;
+    e.maxHp = e.hp = Math.round(e.hp * 4);
+    e.baseSpeed *= 1.35;
+    e.bounty = Math.max(40, e.bounty * 12);
+    e.lives = 0;
+    e.radius = Math.round(def.radius * 1.15);
+  }
   e.lateral = w.rng.range(-5, 5);
   e.jx = w.rng.range(-5, 5);
   e.jy = w.rng.range(-5, 5);
@@ -102,6 +112,11 @@ export function spawnEnemy(w: World, kind: EnemyKind, wave: number, opts: SpawnO
 function leak(w: World, e: Enemy): void {
   e.alive = false;
   w.onEnemyGone(e);
+  if (e.gilded) {
+    // The courier got away with the gold: no lives lost, no alarm.
+    w.emit({ t: 'courierEscaped', x: e.x, y: e.y });
+    return;
+  }
   w.lives = Math.max(0, w.lives - e.lives);
   w.totalLeaks += e.lives;
   w.emit({ t: 'leak', lives: e.lives, kind: e.kind });

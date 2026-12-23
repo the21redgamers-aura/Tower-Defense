@@ -178,7 +178,7 @@ export class World implements WaveHost {
       speedMult *= MUTATORS[m].speedMult;
       armorAdd += MUTATORS[m].armorAdd;
     }
-    const e = spawnEnemy(this, g.kind, wave, { spawn: g.spawn, elite: g.elite, hpMult: g.hpMult, speedMult, armorAdd });
+    const e = spawnEnemy(this, g.kind, wave, { spawn: g.spawn, elite: g.elite, gilded: g.gilded, hpMult: g.hpMult, speedMult, armorAdd });
     boonsOnSpawn(this, e);
   }
 

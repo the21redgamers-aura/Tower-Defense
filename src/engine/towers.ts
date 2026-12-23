@@ -1,5 +1,6 @@
 import type { TargetMode } from '../types';
 import { HIGH_GROUND_RANGE } from './constants';
+import { VET_DMG, vetRank } from './veteran';
 import { dealDamage, killEnemy } from './combat';
 import type { Enemy, Projectile, ProjectileKind, Tower } from './entities';
 import { maintainSummons } from './blockers';
@@ -34,7 +35,7 @@ export function towerRate(w: World, t: Tower): number {
 }
 
 export function towerDamage(w: World, t: Tower): number {
-  let d = t.stats.damage * w.boons.dmg[t.kind];
+  let d = t.stats.damage * w.boons.dmg[t.kind] * (1 + VET_DMG * vetRank(t));
   const c = t.champion;
   if (c) {
     d *= 1.35 * (1 + 0.04 * (c.level - 1));

@@ -12,6 +12,8 @@ export interface SpawnGroup {
   delay: number;
   elite: boolean;
   hpMult: number;
+  /** Treasure courier (see GILDED_*). */
+  gilded?: boolean;
 }
 
 export interface WavePlan {
@@ -63,6 +65,9 @@ function compatibleSpawns(map: MapDef, kind: EnemyKind): number[] {
   const pref = SIEGE.has(kind) ? routes : portals;
   return pref.length > 0 ? pref : all;
 }
+
+/** Chance per eligible wave that a Gilded Courier joins it. */
+export const GILDED_CHANCE = 0.3;
 
 /** Deterministic wave composition. Same (map, difficulty, n, endless) always yields the same plan. */
 export function composeWave(map: MapDef, diff: Difficulty, n: number, endless: boolean, extraMutators: readonly MutatorId[] = []): WavePlan {
@@ -155,16 +160,21 @@ export function composeWave(map: MapDef, diff: Difficulty, n: number, endless: b
     const count = 1 + Math.floor(n / 10);
     groups.push({ kind: strongest, count, interval: 2, spawn: nextSpawn(strongest), delay: groups.length * 1.5 + 2, elite: true, hpMult });
   }
+  // Gilded Courier: now and then a goblin dashes through with a sack of gold. Rolled last so it
+  // never changes the rest of the wave. Never on boss waves.
+  if (n >= 3 && !boss && rng.next() < GILDED_CHANCE) {
+    groups.push({ kind: 'goblin', count: 1, interval: 1, spawn: nextSpawn('goblin'), delay: 4 + rng.next() * 6, elite: false, hpMult, gilded: true });
+  }
   return { n, groups, boss, mutators };
 }
 
-export function previewCounts(plan: WavePlan): { kind: EnemyKind; count: number; elite: boolean }[] {
-  const map = new Map<string, { kind: EnemyKind; count: number; elite: boolean }>();
+export function previewCounts(plan: WavePlan): { kind: EnemyKind; count: number; elite: boolean; gilded: boolean }[] {
+  const map = new Map<string, { kind: EnemyKind; count: number; elite: boolean; gilded: boolean }>();
   for (const g of plan.groups) {
-    const key = g.kind + (g.elite ? '*' : '');
+    const key = g.kind + (g.elite ? '*' : '') + (g.gilded ? '$' : '');
     const cur = map.get(key);
     if (cur) cur.count += g.count;
-    else map.set(key, { kind: g.kind, count: g.count, elite: g.elite });
+    else map.set(key, { kind: g.kind, count: g.count, elite: g.elite, gilded: !!g.gilded });
   }
   return [...map.values()];
 }
