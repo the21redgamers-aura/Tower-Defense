@@ -193,6 +193,13 @@ export class Effects {
         this.ring(ev.x, ev.y, 6, ev.r, '#ff4060', 0.6, 3);
         this.float(ev.x, ev.y - 40, ev.name.toUpperCase(), '#ff8090', 10, 1.4);
         break;
+      case 'discord':
+        // the echo's broken note flies back and cracks the bell
+        if (this.beams.length < 80) this.beams.push({ x1: ev.x1, y1: ev.y1 - 20, x2: ev.x2, y2: ev.y2 - 30, life: 0.35, max: 0.35, width: 2.2, color: '#9af0d8' });
+        this.burst(ev.x1, ev.y1 - 20, 10, '#d8fff2', 70, 0.5, 2, true);
+        this.ring(ev.x2, ev.y2 - 30, 12, 40, '#9af0d8', 0.45, 2.5);
+        if (opt.floatingText && ev.amount >= 1) this.float(ev.x2 + 14, ev.y2 - 58, `CRACK -${Math.round(ev.amount)}`, '#9ff0e0', 9, 1.0);
+        break;
       case 'freeze':
         this.burst(ev.x, ev.y, 6, '#bff3ff', 50, 0.4, 2, true);
         break;

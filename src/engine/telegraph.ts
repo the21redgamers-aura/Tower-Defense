@@ -38,6 +38,26 @@ export const BOSS_PHASES: Readonly<Record<BossKind, readonly number[]>> = {
   vespera: [0.6, 0.3],
 };
 
+/** One-shot HP thresholds a boss acts on besides its phases, marked on the boss bar. */
+export const BOSS_EXTRA_MARKS: Readonly<Partial<Record<BossKind, readonly { at: number; name: string }[]>>> = {
+  dreadlord: [{ at: 0.3, name: 'Enrage' }],
+  ozhar: [{ at: 0.4, name: 'Sunscald' }],
+  hollowstar: [{ at: 0.5, name: 'Collapse' }],
+  vespera: [{ at: 0.5, name: 'Requiem' }],
+};
+
+/** Every marker for a boss bar: its phase shifts (signature ability) and its one-shot moments. */
+export function bossMarks(kind: BossKind): { at: number; name: string }[] {
+  const sig = WIND_DEFS[PHASE_ABIL[kind]]?.name ?? 'Phase';
+  const out = BOSS_PHASES[kind].map((at) => ({ at, name: sig }));
+  for (const m of BOSS_EXTRA_MARKS[kind] ?? []) {
+    const same = out.find((o) => Math.abs(o.at - m.at) < 0.02);
+    if (same) same.name += ` + ${m.name}`;
+    else out.push({ ...m });
+  }
+  return out;
+}
+
 /** The ability a boss telegraphs when it crosses a phase threshold. */
 export const PHASE_ABIL: Readonly<Record<BossKind, WindAbil>> = {
   arachna: WindAbil.WebSpit,

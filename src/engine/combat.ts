@@ -85,6 +85,22 @@ export function dealDamage(
   return dealt;
 }
 
+/** Share of Vespera's max HP a dying Bell Echo cracks off her. It pierces her shelter. */
+export const DISCORD_FRAC = 0.02;
+
+/** A shattered Bell Echo rings false and cracks the bell that called it. */
+function discord(w: World, echo: Enemy): void {
+  for (const v of w.enemies) {
+    if (!v.alive || v.kind !== 'vespera') continue;
+    const sheltered = v.sheltered;
+    v.sheltered = false;
+    const dealt = dealDamage(w, v, v.maxHp * DISCORD_FRAC, 'true', null, 0, false, false);
+    v.sheltered = sheltered && v.alive;
+    w.emit({ t: 'discord', x1: echo.x, y1: echo.y, x2: v.x, y2: v.y, amount: dealt });
+    return;
+  }
+}
+
 export function killEnemy(w: World, e: Enemy, src: Tower | null): void {
   if (!e.alive) return;
   e.alive = false;
@@ -109,5 +125,6 @@ export function killEnemy(w: World, e: Enemy, src: Tower | null): void {
   if (e.kind === 'ogre') {
     for (let i = 0; i < 3; i++) spawnEnemy(w, 'goblin', e.wave, { from: e, offset: i * 6 });
   }
+  if (e.kind === 'bellecho') discord(w, e);
   if (e.boss) w.emit({ t: 'shake', amount: 10 });
 }

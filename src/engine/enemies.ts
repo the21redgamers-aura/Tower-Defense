@@ -268,7 +268,8 @@ function abilities(w: World, e: Enemy, dt: number): void {
     case 'vespera':
       e.sheltered = w.enemies.some((o) => o.alive && o.kind === 'bellecho');
       if ((e.abilT -= dt) <= 0) {
-        e.abilT = 12 * cd;
+        // after the Requiem she tolls faster
+        e.abilT = (e.bossFlag ? 8.5 : 12) * cd;
         if (!startWind(w, e, WindAbil.Toll)) e.abilT = 0.5;
       }
       if ((e.abil2T -= dt) <= 0) {

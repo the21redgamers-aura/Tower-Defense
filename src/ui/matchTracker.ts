@@ -153,7 +153,7 @@ export function featContext(app: App, m: MatchEnd): FeatContext {
     lives: w.lives, maxLives: w.maxLives, wave: w.highestCleared, towersBuilt: t.towersBuilt, kindsBuilt: t.kindsBuilt,
     kills: w.totalKills, reactions: t.reactions, reactionKinds: t.reactionKinds.size, maxBoltHits: t.maxBoltHits,
     champLevel: t.champLevel, veteranRank: t.veteranRank, courierCaught: t.courierCaught, shrinesUsed: t.shrinesUsed,
-    leyTowers: w.towers.filter((x) => !x.sold && x.ley).length, bossesSlain: t.bossesSlain,
+    leyTowers: w.towers.filter((x) => !x.sold && x.ley).length, bossesSlain: t.bossesSlain, echoesShattered: t.kills.get('bellecho') ?? 0,
     campaignsCleared: CAMPAIGNS.map((c) => campaignMaps(c.id).every((mp) => mapCleared(app.save, mp.id))),
     bestiaryComplete: kinds.filter((k) => !ENEMIES[k].boss).every((k) => (best[k]?.kills ?? 0) >= KEEPER_NOTE_KILLS),
     allBossesSlain: kinds.filter((k) => ENEMIES[k].boss).every((k) => (best[k]?.kills ?? 0) > 0),

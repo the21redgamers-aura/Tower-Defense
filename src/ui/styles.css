@@ -202,6 +202,30 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--gold); }
 .bossbar .bar { height: 8px; background: #2a0c0a; margin-top: 3px; position: relative; overflow: hidden; border-radius: 4px; }
 .bossbar .fill { position: absolute; inset: 0; background: linear-gradient(#ff7a62, #a82a20); transform-origin: left; }
 .bossbar .shield { position: absolute; left: 0; top: 0; bottom: 0; background: #cfe8ffaa; }
+.bossbar .marks { position: absolute; inset: 0; pointer-events: none; }
+.bossbar .marks i { position: absolute; top: -1px; bottom: -1px; width: 2px; margin-left: -1px; background: #ffe9b0; box-shadow: 0 0 4px #ffcf6a; }
+.bossbar .marks i.passed { background: #5a2a22; box-shadow: none; }
+.bossbar .st { font-size: 11px; text-align: center; color: #e8cfc4; min-height: 0; margin-top: 2px; letter-spacing: 0.02em; }
+.bossbar .st:empty { display: none; }
+.bossbar.warn { border-color: #ff6a50; box-shadow: 0 0 14px #ff4a3a90, 0 4px 14px #000a; }
+.bossbar.warn .st { color: #ffb4a0; font-weight: 700; animation: boss-warn 0.5s ease-in-out infinite alternate; }
+.bossbar.sheltered { border-color: #6fd8c0; }
+.bossbar.sheltered .fill { background: linear-gradient(#a8f4e0, #2a8a78); }
+.bossbar.sheltered .st { color: #a8f4e0; }
+@keyframes boss-warn { from { opacity: 0.6; } to { opacity: 1; } }
+.boss-intro { position: absolute; left: 0; right: 0; top: 30%; display: flex; flex-direction: column; align-items: center; pointer-events: none; opacity: 0; text-align: center; padding: 18px 0 16px; background: linear-gradient(90deg, transparent, #0a0606d8 20%, #0a0606e8 50%, #0a0606d8 80%, transparent); }
+.boss-intro.show { animation: boss-intro 4.2s ease-out forwards; }
+.boss-intro .herald { font-family: var(--title); font-size: 13px; letter-spacing: 0.4em; color: #ff9a84; text-transform: uppercase; }
+.boss-intro .name { font-family: var(--title); font-weight: 700; font-size: clamp(24px, 3.6vw, 40px); letter-spacing: 0.06em; background: linear-gradient(#fff2c6, #e6c169 45%, #a87a2e); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 2px 2px #000) drop-shadow(0 0 18px #e6604a60); margin: 4px 0 6px; }
+.boss-intro .rule { width: min(380px, 60%); height: 1px; background: linear-gradient(90deg, transparent, #e6c169, transparent); }
+.boss-intro .line { font-size: 14px; color: #eadbc8; margin-top: 8px; max-width: 80%; }
+@keyframes boss-intro {
+  0% { opacity: 0; transform: scale(1.06); letter-spacing: 0.02em; }
+  10% { opacity: 1; transform: scale(1); }
+  82% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .boss-intro.show { animation-name: boss-intro-calm; } @keyframes boss-intro-calm { 0%, 100% { opacity: 0; } 8%, 85% { opacity: 1; } } }
 .banner { font-family: var(--title); font-size: 26px; color: var(--gold); text-shadow: 0 2px 4px #000, 0 0 16px #e6a84a90; font-weight: 700; letter-spacing: 0.06em; opacity: 0; transition: opacity 0.3s; text-align: center; }
 .banner.show { opacity: 1; }
 .banner small { display: block; font-family: var(--font); font-size: 13px; color: #ffc6b8; letter-spacing: 0.02em; }
@@ -326,6 +350,7 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--gold); }
 .intel-tip .it-k { display: inline-block; min-width: 56px; font-weight: 800; color: #ffb0a0; margin-right: 4px; }
 .intel-tip .it-k.good { color: #a8e08a; }
 .intel-stack { position: absolute; left: calc(var(--pad-x, 0px) + 8px); top: calc(var(--pad-y, 0px) + 8px); display: flex; flex-direction: column; gap: 6px; width: min(330px, 46%); pointer-events: none; z-index: 4; }
+.stage:has(.bossbar.show) .intel-stack { top: calc(var(--pad-y, 0px) + 74px); }
 .intel-card { display: flex; gap: 8px; align-items: center; padding: 6px 10px 6px 6px; border-radius: 10px; font-size: 13px; line-height: 1.3; box-shadow: 0 6px 18px #000b; opacity: 0; transform: translateX(-12px); transition: opacity 0.3s, transform 0.3s; }
 .intel-card.show { opacity: 1; transform: none; }
 .intel-card.bump { animation: intelBump 0.35s ease-out; }

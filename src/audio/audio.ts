@@ -52,6 +52,14 @@ const FIRE_SOUND: Record<TowerKind, SfxName> = {
   watchtower: 'bow', mortar: 'boom', frostweaver: 'frost', arcane: 'beam', thornward: 'thorn', stormcaller: 'zap', alchemist: 'flask', paladin: 'holy', ballista: 'boom',
 };
 
+/** The boss theme: a dark minor walk (A minor, F, G minor, E) under every boss fight. */
+const BOSS_CHORDS: number[][] = [
+  [110, 130.81, 164.81],
+  [87.31, 110, 130.81],
+  [98, 116.54, 146.83],
+  [82.41, 103.83, 123.47],
+];
+
 const CHORDS: Record<Biome, number[][]> = {
   meadow: [[261.6, 329.6, 392], [349.2, 440, 523.3], [220, 261.6, 329.6], [196, 246.9, 392]],
   forest: [[293.7, 349.2, 440], [233.1, 293.7, 349.2], [174.6, 220, 261.6], [261.6, 329.6, 392]],
@@ -83,6 +91,7 @@ export class AudioEngine {
   private master: GainNode | null = null;
   private sfxBus: GainNode | null = null;
   private musicBus: GainNode | null = null;
+  private bossKind: BossKind | null = null;
   private noiseBuf: AudioBuffer | null = null;
   private readonly lastPlay = new Map<SfxName, number>();
   private readonly voices = new Map<SfxName, number[]>();
@@ -441,6 +450,11 @@ export class AudioEngine {
           this.bell(147, 0.22, 0.55);
         } else if (ev.name === 'Bell Echoes' || ev.name === 'Requiem') this.bell(ev.name === 'Requiem' ? 330 : 392, 0.16);
         break;
+      case 'discord':
+        // a cracked, out-of-tune strike
+        this.bell(523, 0.12);
+        this.bell(554, 0.08, 0.02);
+        break;
       case 'burrow': this.play('thorn', { rate: ev.big ? 0.5 : 0.75, vol: ev.big ? 0.9 : 0.35 }); break;
       case 'plateBreak': this.play('hit', { rate: 1.6, vol: 0.5 }); break;
       case 'freeze': this.play('freeze'); break;
@@ -467,8 +481,17 @@ export class AudioEngine {
 
   // ---------- ambient pads ----------
 
+  /** Switches the score to the boss theme while a boss walks the field (null to return to the biome pad). */
+  setBoss(kind: BossKind | null): void {
+    if (kind === this.bossKind) return;
+    this.bossKind = kind;
+    this.chordIdx = 0;
+    if (this.ctx) this.nextChord = Math.min(this.nextChord, this.ctx.currentTime + 0.4);
+  }
+
   setAmbient(biome: Biome | null): void {
     this.biome = biome;
+    this.bossKind = null;
     this.chordIdx = 0;
     this.nextChord = this.ctx ? this.ctx.currentTime + 0.3 : 0;
   }
@@ -478,10 +501,14 @@ export class AudioEngine {
     const ctx = this.ctx;
     if (!ctx || !this.musicBus || !this.biome || this.settings.muted || this.settings.music <= 0) return;
     if (ctx.currentTime < this.nextChord - 0.5) return;
+    const t = Math.max(this.nextChord, ctx.currentTime + 0.05);
+    if (this.bossKind) {
+      this.bossBar(t);
+      return;
+    }
     const chords = CHORDS[this.biome];
     const chord = chords[this.chordIdx % chords.length] as number[];
     this.chordIdx++;
-    const t = Math.max(this.nextChord, ctx.currentTime + 0.05);
     const dur = 8;
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
@@ -513,6 +540,72 @@ export class AudioEngine {
       this.pluck(f, t + 0.6 + (i / notes) * (dur - 1.6) + Math.random() * 0.5, 0.05);
     }
     this.nextChord = t + dur - 0.5;
+  }
+
+  /**
+   * One 4-second bar of the boss theme: a low, dark chord, a war-drum heartbeat that
+   * quickens on every fourth bar, and for Vespera a distant bell on the downbeat.
+   */
+  private bossBar(t: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.musicBus) return;
+    const chord = BOSS_CHORDS[this.chordIdx % BOSS_CHORDS.length] as number[];
+    const bar = this.chordIdx++;
+    const dur = 4;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(420, t);
+    lp.frequency.linearRampToValueAtTime(900, t + dur * 0.6);
+    lp.frequency.linearRampToValueAtTime(500, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.11, t + 0.4);
+    g.gain.setValueAtTime(0.11, t + dur - 0.6);
+    g.gain.linearRampToValueAtTime(0.0001, t + dur + 0.3);
+    lp.connect(g);
+    g.connect(this.musicBus);
+    for (const f of [...chord, (chord[0] as number) / 2]) {
+      for (const det of [-7, 7]) {
+        const o = ctx.createOscillator();
+        o.type = 'sawtooth';
+        o.frequency.value = f;
+        o.detune.value = det;
+        o.connect(lp);
+        o.start(t);
+        o.stop(t + dur + 0.5);
+      }
+    }
+    // heartbeat drum: two beats a second, doubled on the last bar of four
+    const beats = bar % 4 === 3 ? 16 : 8;
+    for (let i = 0; i < beats; i++) {
+      const bt = t + (i * dur) / beats;
+      const accent = i % (beats / 4) === 0;
+      this.musicTone('sine', accent ? 110 : 90, 38, 0.28, accent ? 0.34 : 0.2, bt);
+    }
+    if (this.bossKind === 'vespera' && bar % 2 === 0) {
+      for (const [m, v, d] of [[1, 0.06, 3], [2.0, 0.035, 2], [2.74, 0.02, 1.2]] as const) this.musicTone('sine', 98 * m, 98 * m, d, v, t);
+    } else {
+      // a low brass-like call over the chord
+      this.musicTone('triangle', (chord[0] as number) * 2, (chord[0] as number) * 2, 1.6, 0.05, t + 2);
+    }
+    this.nextChord = t + dur;
+  }
+
+  private musicTone(type: OscillatorType, f0: number, f1: number, dur: number, vol: number, t: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.musicBus) return;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.6);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g);
+    g.connect(this.musicBus);
+    o.start(t);
+    o.stop(t + dur + 0.05);
   }
 
   private pluck(f: number, t: number, vol: number): void {

@@ -10,7 +10,7 @@ function ctx(o: Partial<FeatContext> = {}): FeatContext {
   return {
     won: false, endless: false, daily: false, purist: false, mapId: 0, difficulty: 'apprentice', lives: 10, maxLives: 20, wave: 3,
     towersBuilt: 12, kindsBuilt: new Set(['watchtower', 'mortar']), kills: 50, reactions: 0, reactionKinds: 0, maxBoltHits: 0,
-    champLevel: 0, veteranRank: 0, courierCaught: false, shrinesUsed: 0, leyTowers: 0, bossesSlain: 0,
+    champLevel: 0, veteranRank: 0, courierCaught: false, shrinesUsed: 0, leyTowers: 0, bossesSlain: 0, echoesShattered: 0,
     campaignsCleared: [false, false], bestiaryComplete: false, allBossesSlain: false, dailyClears: 0, endlessBest: 0, ...o,
   };
 }

@@ -75,3 +75,28 @@ describe('Vespera, the Drowned Bell', () => {
     expect(echoes()).toBe(4);
   });
 });
+
+describe('Vespera, the fight', () => {
+  it('a shattered echo cracks her through the shelter (Discord)', async () => {
+    const { killEnemy, DISCORD_FRAC } = await import('../src/engine/combat');
+    const { w, boss } = setup();
+    boss.abilT = boss.abil2T = 999;
+    const a = spawnEnemy(w, 'bellecho', 22, { spawn: 0 });
+    spawnEnemy(w, 'bellecho', 22, { spawn: 0 });
+    w.tick();
+    expect(boss.sheltered).toBe(true);
+    const hp0 = boss.hp;
+    killEnemy(w, a, null);
+    // not halved by the shelter (boss-damage bonuses may add on top)
+    expect(hp0 - boss.hp).toBeGreaterThanOrEqual(boss.maxHp * DISCORD_FRAC - 1e-6);
+    expect(boss.sheltered).toBe(true);
+  });
+
+  it('marks her Requiem and phases on the boss bar', async () => {
+    const { bossMarks } = await import('../src/engine/telegraph');
+    const marks = bossMarks('vespera');
+    expect(marks.map((m) => m.at).sort()).toEqual([0.3, 0.5, 0.6]);
+    expect(marks.find((m) => m.at === 0.5)?.name).toBe('Requiem');
+    expect(bossMarks('hollowstar').length).toBe(3);
+  });
+});

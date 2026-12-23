@@ -17,6 +17,8 @@ export type GameEvent =
   | { t: 'waveClear'; wave: number; bonus: number; interest: number; heal: number }
   | { t: 'bossSpawn'; kind: BossKind }
   | { t: 'bossAbility'; kind: BossKind; name: string; x: number; y: number; r: number }
+  /** A Bell Echo died and its broken note cracked Vespera. */
+  | { t: 'discord'; x1: number; y1: number; x2: number; y2: number; amount: number }
   | { t: 'burrow'; x: number; y: number; up: boolean; big: boolean }
   | { t: 'regrow'; x: number; y: number }
   | { t: 'plateBreak'; x: number; y: number; left: number }

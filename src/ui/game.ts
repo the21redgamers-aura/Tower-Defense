@@ -1,6 +1,8 @@
 import { audio } from '../audio/audio';
 import { DIFFICULTY } from '../data/difficulty';
+import { BOSS_INTROS } from '../data/bossIntros';
 import { ENEMIES } from '../data/enemies';
+import { WIND_DEFS, bossMarks } from '../engine/telegraph';
 import { MAPS } from '../data/maps';
 import { CAMPAIGNS, isCampaignFinale } from '../data/campaigns';
 import { MUTATORS } from '../data/mutators';
@@ -19,7 +21,7 @@ import { World } from '../engine/world';
 import { advise, type Hint } from '../engine/advisor';
 import { Renderer, type Ghost } from '../render/renderer';
 import { sprites } from '../render/sprites';
-import { TARGET_MODES, TOWER_KINDS, type Difficulty, type MapDef, type TargetMode, type TowerKind } from '../types';
+import { TARGET_MODES, TOWER_KINDS, type BossKind, type Difficulty, type MapDef, type TargetMode, type TowerKind } from '../types';
 import type { App } from './app';
 import { clear, h, img, setText } from './dom';
 import { icon, starRow } from './icons';
@@ -96,6 +98,11 @@ export class GameSession {
   private readonly bossName: HTMLElement;
   private readonly bossFill: HTMLElement;
   private readonly bossShield: HTMLElement;
+  private readonly bossMarks: HTMLElement;
+  private readonly bossStatus: HTMLElement;
+  private bossMarkId = -1;
+  private readonly bossIntro: HTMLElement;
+  private bossIntroT = 0;
   private readonly banner: HTMLElement;
   private readonly toastEl: HTMLElement;
   private readonly champBar: HTMLElement;
@@ -162,7 +169,10 @@ export class GameSession {
     this.bossName = h('div', { class: 'nm' });
     this.bossFill = h('div', { class: 'fill' });
     this.bossShield = h('div', { class: 'shield' });
-    this.bossBar = h('div', { class: 'bossbar' }, this.bossName, h('div', { class: 'bar' }, this.bossFill, this.bossShield));
+    this.bossMarks = h('div', { class: 'marks' });
+    this.bossStatus = h('div', { class: 'st' });
+    this.bossBar = h('div', { class: 'bossbar' }, this.bossName, h('div', { class: 'bar' }, this.bossFill, this.bossShield, this.bossMarks), this.bossStatus);
+    this.bossIntro = h('div', { class: 'boss-intro', 'aria-live': 'polite' });
     this.banner = h('div', { class: 'banner' });
     this.toastEl = h('div', { class: 'toast' });
     this.champLv = h('div', { class: 'lv' });
@@ -180,7 +190,7 @@ export class GameSession {
     }
     this.hintCard = h('div', { class: 'hintcard' });
     this.intel = new IntelUi(this.world);
-    this.stage = h('div', { class: 'stage' }, this.backdrop, canvas, h('div', { class: 'overlay-top' }, this.bossBar, this.banner), this.champBar, this.hintCard, this.toastEl, this.intel.el);
+    this.stage = h('div', { class: 'stage' }, this.backdrop, canvas, h('div', { class: 'overlay-top' }, this.bossBar, this.banner), this.bossIntro, this.champBar, this.hintCard, this.toastEl, this.intel.el);
     this.side = h('div', { class: 'side' });
     el.append(hud, h('div', { class: 'game-main' }, this.stage, this.side));
 
@@ -283,6 +293,10 @@ export class GameSession {
       this.bannerT -= dt;
       if (this.bannerT <= 0) this.banner.classList.remove('show');
     }
+    if (this.bossIntroT > 0 && !this.paused) {
+      this.bossIntroT -= dt;
+      if (this.bossIntroT <= 0) this.bossIntro.classList.remove('show');
+    }
   }
 
   private onEvent(ev: GameEvent): void {
@@ -313,7 +327,10 @@ export class GameSession {
       case 'leak':
         break;
       case 'bossAbility':
-        this.showBanner(ev.name, ENEMIES[ev.kind].name);
+        if (this.bossIntroT <= 0) this.showBanner(ev.name, ENEMIES[ev.kind].name);
+        break;
+      case 'bossSpawn':
+        this.showBossIntro(ev.kind);
         break;
       case 'levelUp':
       case 'veteran':
@@ -643,6 +660,24 @@ export class GameSession {
     this.toastT = 2.2;
   }
 
+  /** The boss title card: herald line, name and one piece of advice, for about four seconds. */
+  private showBossIntro(kind: BossKind): void {
+    const intro = BOSS_INTROS[kind];
+    clear(this.bossIntro);
+    this.bossIntro.append(
+      h('div', { class: 'herald' }, intro.herald),
+      h('div', { class: 'name' }, ENEMIES[kind].name),
+      h('div', { class: 'rule' }),
+      h('div', { class: 'line' }, intro.line),
+    );
+    this.bossIntro.classList.remove('show');
+    void this.bossIntro.offsetWidth;
+    this.bossIntro.classList.add('show');
+    this.bossIntroT = 4.2;
+    this.banner.classList.remove('show');
+    this.bannerT = 0;
+  }
+
   private showBanner(title: string, sub: string): void {
     clear(this.banner);
     this.banner.append(title, sub ? h('small', null, sub) : '');
@@ -682,11 +717,35 @@ export class GameSession {
     // boss bar
     const boss = w.activeBoss;
     this.bossBar.classList.toggle('show', !!boss);
+    audio.setBoss(boss && !this.ended ? (boss.kind as BossKind) : null);
     if (boss) {
       setText(this.bossName, boss.def.name);
-      this.bossFill.style.transform = `scaleX(${Math.max(0, boss.hp / boss.maxHp)})`;
+      const frac = Math.max(0, boss.hp / boss.maxHp);
+      this.bossFill.style.transform = `scaleX(${frac})`;
       this.bossShield.style.width = `${Math.min(100, (boss.shield / boss.maxHp) * 100)}%`;
-    }
+      if (this.bossMarkId !== boss.id) {
+        this.bossMarkId = boss.id;
+        clear(this.bossMarks);
+        for (const m of bossMarks(boss.kind as BossKind)) {
+          this.bossMarks.append(h('i', { style: `left:${m.at * 100}%`, title: `${Math.round(m.at * 100)}%: ${m.name}`, 'data-at': String(m.at) }));
+        }
+      }
+      for (const el of this.bossMarks.children) (el as HTMLElement).classList.toggle('passed', frac < Number((el as HTMLElement).dataset.at));
+      const echoes = boss.sheltered ? w.enemies.filter((o) => o.alive && o.kind === 'bellecho').length : 0;
+      const status =
+        boss.windT > 0
+          ? `Winding up: ${WIND_DEFS[boss.windAbil]?.name ?? 'ability'}`
+          : boss.burrowT > 0
+            ? 'Burrowed: untouchable until it surfaces'
+            : boss.sheltered
+              ? `Sheltered by ${echoes} Bell Echo${echoes === 1 ? '' : 'es'}: takes half damage`
+              : boss.enraged
+                ? 'Enraged'
+                : '';
+      setText(this.bossStatus, status);
+      this.bossBar.classList.toggle('warn', boss.windT > 0);
+      this.bossBar.classList.toggle('sheltered', boss.sheltered && boss.windT <= 0);
+    } else this.bossMarkId = -1;
 
     // champion bar
     const ct = w.champion;

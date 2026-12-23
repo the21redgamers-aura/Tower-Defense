@@ -28,6 +28,8 @@ export interface FeatContext {
   shrinesUsed: number;
   leyTowers: number;
   bossesSlain: number;
+  /** Bell Echoes killed this battle. */
+  echoesShattered: number;
   /** Save-wide progress, after this battle was recorded. */
   campaignsCleared: readonly boolean[];
   bestiaryComplete: boolean;
@@ -70,6 +72,7 @@ export const FEATS: readonly FeatDef[] = [
   { id: 'thousand', name: 'A Thousand Cuts', desc: 'Slay 1,000 foes in a single battle.', group: 'Battle', shards: 1, check: (c) => c.kills >= 1000 },
   { id: 'robbery', name: 'Highway Robbery', desc: 'Catch a Gilded Courier before it escapes.', group: 'Battle', shards: 1, check: (c) => c.courierCaught },
   { id: 'moonTouched', name: 'Moon-Touched', desc: 'Accept a gift from a Moon Shrine.', group: 'Battle', shards: 1, check: (c) => c.shrinesUsed > 0 },
+  { id: 'silenceChoir', name: 'Silence the Choir', desc: 'Shatter 12 of Vespera\'s Bell Echoes in one battle.', group: 'Battle', shards: 1, check: (c) => c.echoesShattered >= 12 },
   { id: 'leyLord', name: 'Ley Lord', desc: 'Win a battle with 3 towers standing on ley crystals.', group: 'Battle', shards: 1, check: (c) => wonMap(c) && c.leyTowers >= 3 },
 
   // ---- Mastery: winning under pressure or with a self-imposed rule ----
