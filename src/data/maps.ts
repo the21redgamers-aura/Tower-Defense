@@ -129,11 +129,11 @@ export const MAPS: readonly MapDef[] = [
     ],
     keep: [10, 11],
     intro: { goblin: 1, dreadhound: 2, orc: 4, wraith: 6, necromancer: 8, mirrorwisp: 9, gargoyle: 10, golem: 12, lanternbearer: 13, cultist: 14, shaman: 15, ogre: 16 },
-    bosses: { 22: 'arachna' },
+    bosses: { 22: 'vespera' },
     eliteWaves: [11],
     budgetMult: 0.75,
     briefing:
-      'The flooded abbey splits the enemy. Armored siege columns march straight down the stone causeway, which cannot be built on, while swarmers spill through the cloisters on both flanks and weave around your towers. Guard both fronts. The Broodqueen has returned for vengeance.',
+      'The flooded abbey splits the enemy. Armored siege columns march straight down the stone causeway, which cannot be built on, while swarmers spill through the cloisters on both flanks and weave around your towers. Guard both fronts. And at the last wave, listen for the bell: Vespera, the abbey\'s drowned bell, rises from the flooded nave. Her Toll of the Deep drenches towers to half speed, and while her ghostly Bell Echoes fly she takes only half damage. Build towers that hit air, kill the echoes, then strike.',
     overworld: [0.72, 0.4],
     shrines: [[16, 7]],
   },

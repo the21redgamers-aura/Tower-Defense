@@ -183,6 +183,13 @@ export class Effects {
         if (opt.floatingText) this.float(ev.x, ev.y, `+${ev.amount}g`, '#ffd23a', 8, 1);
         break;
       case 'bossAbility':
+        if (ev.name === 'Toll of the Deep') {
+          // three expanding sound rings of seawater instead of the usual red flash
+          for (let i = 0; i < 3; i++) this.ring(ev.x, ev.y - 30, 10 + i * 8, ev.r + i * 6, '#7ae0e8', 0.7 + i * 0.25, 3 - i * 0.7);
+          this.burst(ev.x, ev.y - 10, 24, '#9fe6f4', 110, 0.8, 2.2, false, 160);
+          this.float(ev.x, ev.y - 40, ev.name.toUpperCase(), '#9ff0ff', 10, 1.4);
+          break;
+        }
         this.ring(ev.x, ev.y, 6, ev.r, '#ff4060', 0.6, 3);
         this.float(ev.x, ev.y - 40, ev.name.toUpperCase(), '#ff8090', 10, 1.4);
         break;

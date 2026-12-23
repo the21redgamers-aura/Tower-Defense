@@ -34,8 +34,10 @@ export type EnemyKind =
   | 'beetle'
   | 'rimeclaw'
   | 'ozhar'
-  | 'hollowstar';
-export type BossKind = 'arachna' | 'malakor' | 'dreadlord' | 'rimeclaw' | 'ozhar' | 'hollowstar';
+  | 'hollowstar'
+  | 'vespera'
+  | 'bellecho';
+export type BossKind = 'arachna' | 'malakor' | 'dreadlord' | 'rimeclaw' | 'ozhar' | 'hollowstar' | 'vespera';
 export type EnemyTag = 'undead' | 'dark' | 'beast' | 'construct' | 'humanoid';
 
 export type LinearTowerKind = 'watchtower' | 'mortar' | 'frostweaver' | 'arcane' | 'ballista';

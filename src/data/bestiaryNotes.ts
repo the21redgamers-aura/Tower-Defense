@@ -51,6 +51,10 @@ export const KEEPER_NOTES: Readonly<Record<EnemyKind, string>> = {
     'Rimeclaw: I once mistook a glacier for a quiet hill and sat down to write. The hill stood up. I have not finished that page.',
   ozhar:
     'Ozhar: the desert priests say it swallowed their sun-temple and is still digesting the bells. On still nights you can hear them ringing under the sand.',
+  bellecho:
+    'Bell Echo: each one is a single note of the old evening hymn. Kill enough of them and, I swear, you can hear the hymn finish.',
+  vespera:
+    'Vespera: the abbey bell that rang the flood warning far too late. The sisters who pulled her rope sank with her. They are still singing, and she is still ringing, and neither has noticed the service is over.',
   hollowstar:
     'The Hollow Star: a star that died and forgot to stop being hungry. It wants the Crown because the Crown is the last warm thing in the sky. So, I suppose, do we.',
 };

@@ -151,6 +151,20 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     desc: 'Crystal-backed beetles whose plates shatter one blow at a time.',
     counters: 'Fast hits strip the plates: Watchtowers, chain lightning, Ballista bolts. Poison and burn ignore plates.',
   }),
+  bellecho: d({
+    kind: 'bellecho', name: 'Bell Echo', hp: 70, speed: 1.0, armor: 0, magicResist: 0.2, bounty: 6, lives: 1,
+    flying: true, boss: false, tags: ['undead', 'dark'], threat: 2, spacing: 0.6, meleeDps: 0, scale: 2, radius: 7, summonOnly: true,
+    ability: 'Choir\'s Shelter: while any Bell Echo lives, Vespera takes 50% less damage.',
+    desc: 'A drowned voice still ringing, wrapped in a little bell of green bronze.',
+    counters: 'Anything that hits air: Watchtowers, Ballistas, Arcane, Stormcaller. Kill them to break Vespera\'s shelter.',
+  }),
+  vespera: d({
+    kind: 'vespera', name: 'Vespera, the Drowned Bell', hp: 1350, speed: 0.5, armor: 0.15, magicResist: 0.3, bounty: 380, lives: 15,
+    flying: false, boss: true, tags: ['undead', 'dark'], threat: 55, spacing: 2, meleeDps: 110, scale: 3.2, radius: 17, summonOnly: false,
+    ability: 'Toll of the Deep (towers within 3.75 tiles are Drenched: half attack speed for 6s), Bell Echoes (2 flying echoes every 13s; while any echo lives she takes 50% less damage), Requiem at 50% HP (4 echoes at once).',
+    desc: 'The great bell of the Sunken Abbey, raised from the deep by the choir that drowned with it.',
+    counters: 'Bring air defense and kill every echo to break her shelter, then burst her. Spread towers so one toll cannot drench them all; Paladin Bastion and Sanctuary Shield keep towers dry.',
+  }),
   rimeclaw: d({
     kind: 'rimeclaw', name: 'Rimeclaw the Hoarfrost Colossus', hp: 1500, speed: 0.45, armor: 0.3, magicResist: 0.2, bounty: 450, lives: 15,
     flying: false, boss: true, tags: ['beast'], threat: 65, spacing: 2, meleeDps: 130, scale: 3.2, radius: 18, summonOnly: false,

@@ -23,11 +23,11 @@ export interface WavePlan {
   mutators: MutatorId[];
 }
 
-const SIEGE: ReadonlySet<EnemyKind> = new Set<EnemyKind>(['orc', 'golem', 'ogre', 'necromancer', 'arachna', 'malakor', 'dreadlord', 'frosttroll', 'beetle', 'rimeclaw', 'ozhar', 'hollowstar']);
+const SIEGE: ReadonlySet<EnemyKind> = new Set<EnemyKind>(['orc', 'golem', 'ogre', 'necromancer', 'arachna', 'malakor', 'dreadlord', 'frosttroll', 'beetle', 'rimeclaw', 'ozhar', 'hollowstar', 'vespera']);
 const DEFAULT_INTRO: Partial<Record<EnemyKind, number>> = {
   goblin: 1, dreadhound: 3, orc: 6, wraith: 8, gargoyle: 10, cultist: 12, shaman: 13, necromancer: 14, golem: 16, ogre: 18, mirrorwisp: 15, lanternbearer: 17,
 };
-const BOSS_ROTATION: readonly BossKind[] = ['arachna', 'malakor', 'dreadlord'];
+const BOSS_ROTATION: readonly BossKind[] = ['arachna', 'vespera', 'malakor', 'dreadlord'];
 const BOSS_ROTATION_II: readonly BossKind[] = ['rimeclaw', 'ozhar', 'hollowstar'];
 export const MAX_ENEMIES_PER_WAVE = 260;
 

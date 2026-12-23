@@ -127,6 +127,26 @@ function leak(w: World, e: Enemy): void {
   w.emit({ t: 'shake', amount: e.boss ? 12 : 3 });
 }
 
+function drenchTowersNear(w: World, x: number, y: number, r: number, dur: number): void {
+  for (const t of w.towers) {
+    if (t.stunImmune) continue;
+    if (Math.hypot(t.x - x, t.y - y) <= r) t.drenchT = Math.max(t.drenchT, dur);
+  }
+}
+
+/** Vespera's Bell Echoes rise around her (offset so they do not stack). */
+function ringEchoes(w: World, e: Enemy, n: number): void {
+  e.castT = Math.max(e.castT, 0.6);
+  for (let i = 0; i < n; i++) {
+    const o = spawnEnemy(w, 'bellecho', e.wave, { from: e, offset: 4 + i * 10 });
+    const ang = (i / n) * Math.PI * 2;
+    o.x += Math.cos(ang) * 14;
+    o.y += Math.sin(ang) * 10;
+    o.px = o.x;
+    o.py = o.y;
+  }
+}
+
 function stunTowersNear(w: World, x: number, y: number, r: number, dur: number): void {
   for (const t of w.towers) {
     if (t.stunImmune) continue;
@@ -160,6 +180,11 @@ function fireWind(w: World, e: Enemy, a: WindAbil): void {
       w.emit({ t: 'bossAbility', kind: 'hollowstar', name: 'Eclipse', x: e.x, y: e.y, r: 144 });
       w.emit({ t: 'shake', amount: 8 });
       break;
+    case WindAbil.Toll:
+      drenchTowersNear(w, e.x, e.y, 120, 6);
+      w.emit({ t: 'bossAbility', kind: 'vespera', name: 'Toll of the Deep', x: e.x, y: e.y, r: 120 });
+      w.emit({ t: 'shake', amount: 5 });
+      break;
     case WindAbil.Sandsink:
       startBurrow(w, e, 3);
       w.emit({ t: 'bossAbility', kind: 'ozhar', name: 'Sandsink', x: e.x, y: e.y, r: 48 });
@@ -186,6 +211,9 @@ function resetAfterPhase(e: Enemy, a: WindAbil, cd: number): void {
       break;
     case WindAbil.Sandsink:
       e.abilT = 13 * cd;
+      break;
+    case WindAbil.Toll:
+      e.abilT = 12 * cd;
       break;
     default:
       e.abil2T = 12 * cd;
@@ -235,6 +263,24 @@ function abilities(w: World, e: Enemy, dt: number): void {
         e.bossFlag = true;
         e.armor = Math.min(0.75, e.armor + 0.3);
         w.emit({ t: 'bossAbility', kind: 'ozhar', name: 'Sunscald', x: e.x, y: e.y, r: 50 });
+      }
+      break;
+    case 'vespera':
+      e.sheltered = w.enemies.some((o) => o.alive && o.kind === 'bellecho');
+      if ((e.abilT -= dt) <= 0) {
+        e.abilT = 12 * cd;
+        if (!startWind(w, e, WindAbil.Toll)) e.abilT = 0.5;
+      }
+      if ((e.abil2T -= dt) <= 0) {
+        e.abil2T = 13 * cd;
+        ringEchoes(w, e, 2);
+        w.emit({ t: 'bossAbility', kind: 'vespera', name: 'Bell Echoes', x: e.x, y: e.y, r: 40 });
+      }
+      if (!e.bossFlag && e.hp < e.maxHp * 0.5) {
+        e.bossFlag = true;
+        ringEchoes(w, e, 4);
+        w.emit({ t: 'bossAbility', kind: 'vespera', name: 'Requiem', x: e.x, y: e.y, r: 70 });
+        w.emit({ t: 'shake', amount: 6 });
       }
       break;
     case 'hollowstar':

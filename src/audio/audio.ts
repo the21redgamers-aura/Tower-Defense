@@ -45,7 +45,7 @@ const DEATH_SOUND: Partial<Record<EnemyKind, SfxName>> = {
 };
 
 const BOSS_SOUND: Record<BossKind, SfxName> = {
-  arachna: 'bossSpider', malakor: 'bossLich', dreadlord: 'bossDemon', rimeclaw: 'bossLich', ozhar: 'bossSpider', hollowstar: 'bossDemon',
+  arachna: 'bossSpider', malakor: 'bossLich', dreadlord: 'bossDemon', rimeclaw: 'bossLich', ozhar: 'bossSpider', hollowstar: 'bossDemon', vespera: 'bossLich',
 };
 
 const FIRE_SOUND: Record<TowerKind, SfxName> = {
@@ -252,6 +252,13 @@ export class AudioEngine {
     o.stop(t + dur + 0.05);
   }
 
+  /** A struck bronze bell: inharmonic partials (hum, prime, tierce, nominal) with long, staggered decays. */
+  private bell(f: number, vol: number, delay = 0): void {
+    const partials: [number, number, number][] = [[0.5, 0.5, 3.2], [1, 1, 2.6], [1.19, 0.45, 1.8], [2, 0.6, 1.4], [2.74, 0.3, 0.9], [4.1, 0.18, 0.5]];
+    for (const [m, v, d] of partials) this.tone('sine', f * m, f * m * 0.997, d, vol * v, delay, 0.003);
+    this.noise(0.06, vol * 0.5, 'bandpass', f * 6, f * 4, 3, delay);
+  }
+
   private noise(dur: number, vol: number, filter: BiquadFilterType, f0: number, f1 = f0, q = 1, delay = 0): void {
     const ctx = this.ctx;
     if (!ctx || !this.sfxBus || !this.noiseBuf) return;
@@ -421,11 +428,18 @@ export class AudioEngine {
       case 'leak': this.play('leak'); break;
       case 'waveStart': this.play('horn'); break;
       case 'waveClear': this.play('waveClear'); break;
-      case 'bossSpawn': this.play(BOSS_SOUND[ev.kind]); break;
+      case 'bossSpawn':
+        this.play(BOSS_SOUND[ev.kind]);
+        if (ev.kind === 'vespera') for (let i = 0; i < 3; i++) this.bell(165, 0.24, 0.4 + i * 1.1);
+        break;
       case 'bossAbility':
         if (ev.name === 'Abyssal Roar' || ev.name === 'Eclipse') this.play('roar');
         else if (ev.name === 'Frost Breath') this.play('freeze', { rate: 0.7 });
         else if (ev.name === 'Collapse') this.play('bossDeath', { vol: 0.7, rate: 1.4 });
+        else if (ev.name === 'Toll of the Deep') {
+          this.bell(196, 0.32);
+          this.bell(147, 0.22, 0.55);
+        } else if (ev.name === 'Bell Echoes' || ev.name === 'Requiem') this.bell(ev.name === 'Requiem' ? 330 : 392, 0.16);
         break;
       case 'burrow': this.play('thorn', { rate: ev.big ? 0.5 : 0.75, vol: ev.big ? 0.9 : 0.35 }); break;
       case 'plateBreak': this.play('hit', { rate: 1.6, vol: 0.5 }); break;

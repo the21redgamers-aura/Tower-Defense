@@ -28,6 +28,7 @@ const ABILITY_TAGS: Partial<Record<EnemyKind, ThreatTag[]>> = {
   rimeclaw: ['Summoner', 'Shielder'],
   ozhar: ['Summoner', 'Burrows'],
   hollowstar: ['Summoner', 'Shielder'],
+  vespera: ['Summoner', 'Shielder'],
 };
 
 const TAG_TIPS: Record<ThreatTag, string> = {
@@ -83,6 +84,8 @@ const ADVICE: Partial<Record<EnemyKind, string>> = {
   rimeclaw: 'Spread your towers so Frost Breath catches few.',
   ozhar: 'Keep damage along the whole road: it surfaces anywhere.',
   hollowstar: 'Stay out of the Eclipse ring and save abilities for the Collapse.',
+  vespera: 'Kill her Bell Echoes first: they halve her damage taken.',
+  bellecho: 'Flies: kill it to break the shelter.',
 };
 
 function shortAbility(kind: EnemyKind): string {
@@ -131,6 +134,8 @@ export function diagnoseLeak(w: World, kind: EnemyKind): string {
   if (kind === 'frosttroll') return 'It regrew between your towers. Close the gaps so something is always hitting it.';
   if (kind === 'burrower') return 'It slipped past underground. Spread towers along the road so it surfaces inside your range.';
   if (kind === 'beetle') return `Its plates soaked your big hits. ${suggest('watchtower', 'thornward')} Fast or poison damage strips plates.`;
+  if (kind === 'vespera') return `Her Bell Echoes kept her sheltered. Kill the echoes first: they fly, so ${suggest(...airPicks)}`;
+  if (kind === 'bellecho') return `The echoes flew over your defenses. ${suggest(...airPicks)}`;
   if (kind === 'harpy') return `Slows and stuns slide off harpies. ${suggest(...airPicks)}`;
   if (e.armor >= 0.3 && phys / total > 0.5) {
     let top: TowerKind = 'watchtower';

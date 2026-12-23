@@ -11,6 +11,9 @@ import { CONDUCTION_RANGE, conducts, lodgeBolt, markSmite, onChainHit, smiteMult
 
 // ---------- effective stats ----------
 
+/** Attack-speed multiplier while Drenched. */
+export const DRENCH_RATE = 0.5;
+
 export function towerRange(w: World, t: Tower): number {
   let r = t.stats.range * w.mods.range * t.rangeBuff * w.boons.range[t.kind];
   if (t.highGround) r *= HIGH_GROUND_RANGE;
@@ -24,6 +27,7 @@ export function towerRange(w: World, t: Tower): number {
 /** Attack-speed multiplier (higher = faster). */
 export function towerRate(w: World, t: Tower): number {
   let m = w.mods.atkSpeed * t.haste * w.boons.rate[t.kind];
+  if (t.drenchT > 0) m *= DRENCH_RATE;
   if (w.elixirT > 0) m *= 1.5;
   const c = t.champion;
   if (c) {
@@ -381,6 +385,7 @@ export function updateTowers(w: World, dt: number): void {
   }
   for (const t of w.towers) {
     if (t.fireAnim > 0) t.fireAnim -= dt;
+    if (t.drenchT > 0) t.drenchT = t.stunImmune ? 0 : Math.max(0, t.drenchT - dt);
     if (t.stunT > 0) {
       if (t.stunImmune) t.stunT = 0;
       else {

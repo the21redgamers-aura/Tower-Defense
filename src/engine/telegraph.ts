@@ -9,7 +9,7 @@ import type { World } from './world';
  */
 export const WIND_UP = 1.5;
 
-export const WindAbil = { None: 0, WebSpit: 1, AbyssalRoar: 2, RaiseLegion: 3, FrostBreath: 4, Eclipse: 5, Sandsink: 6 } as const;
+export const WindAbil = { None: 0, WebSpit: 1, AbyssalRoar: 2, RaiseLegion: 3, FrostBreath: 4, Eclipse: 5, Sandsink: 6, Toll: 7 } as const;
 export type WindAbil = (typeof WindAbil)[keyof typeof WindAbil];
 
 export interface WindDef {
@@ -24,6 +24,7 @@ export const WIND_DEFS: Readonly<Record<number, WindDef>> = {
   [WindAbil.FrostBreath]: { name: 'Frost Breath', r: 112 },
   [WindAbil.Eclipse]: { name: 'Eclipse', r: 144 },
   [WindAbil.Sandsink]: { name: 'Sandsink', r: 48 },
+  [WindAbil.Toll]: { name: 'Toll of the Deep', r: 120 },
 };
 
 /** HP fractions at which each boss shifts phase and immediately winds up its signature ability. */
@@ -34,6 +35,7 @@ export const BOSS_PHASES: Readonly<Record<BossKind, readonly number[]>> = {
   rimeclaw: [0.6, 0.3],
   ozhar: [0.6, 0.3],
   hollowstar: [0.66, 0.33],
+  vespera: [0.6, 0.3],
 };
 
 /** The ability a boss telegraphs when it crosses a phase threshold. */
@@ -44,6 +46,7 @@ export const PHASE_ABIL: Readonly<Record<BossKind, WindAbil>> = {
   rimeclaw: WindAbil.FrostBreath,
   ozhar: WindAbil.Sandsink,
   hollowstar: WindAbil.Eclipse,
+  vespera: WindAbil.Toll,
 };
 
 /** Starts a wind-up. Returns false if the boss is already winding something up. */

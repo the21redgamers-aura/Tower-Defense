@@ -40,6 +40,9 @@ export function mitigate(e: MitigationTarget, amount: number, type: DamageType, 
   return Math.max(0, amount * mult);
 }
 
+/** Damage Vespera takes while her Bell Echoes live. */
+export const SHELTER_MULT = 0.5;
+
 export function dealDamage(
   w: World,
   e: Enemy,
@@ -57,6 +60,7 @@ export function dealDamage(
     mirrorOnHit(w, e, type);
   }
   let final = mitigate(e, amount, type, armorPen + boonArmorPen(w, type), w.mods.bossDmg) * boonDamageTaken(w, e);
+  if (e.sheltered) final *= SHELTER_MULT;
   if (e.shield > 0) {
     const absorbed = Math.min(e.shield, final);
     e.shield -= absorbed;

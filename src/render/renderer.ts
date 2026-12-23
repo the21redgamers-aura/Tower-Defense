@@ -202,6 +202,7 @@ export class Renderer {
     this.juice.drawWorld(ctx);
     this.effects.drawWorld(ctx);
     this.drawLighting(ctx, w);
+    this.drawShelter(ctx, w, alpha);
     for (const e of w.enemies) if (e.alive) this.drawEnemyUi(ctx, e, alpha);
     if (view.hint) this.drawHint(ctx, view.hint);
     if (view.ghost && !view.ghost.ok && view.ghost.reason) this.drawGhostReason(ctx, view.ghost);
@@ -560,6 +561,7 @@ export class Renderer {
       drawSprite(ctx, spr, 0, 0);
       ctx.restore();
     } else drawSprite(ctx, spr, t.x, gy + recoil);
+    if (t.drenchT > 0) this.drawDrench(ctx, t.x, gy, t.drenchT);
     if (t.stunT > 0) {
       ctx.globalAlpha = 0.4;
       ctx.fillStyle = '#6a7080';
@@ -599,6 +601,63 @@ export class Renderer {
   }
 
   /** Bastion Beetle: one violet pip per remaining shell plate, above the head. */
+  /** Drenched tower: a sheen of seawater and falling drips. */
+  private drawDrench(ctx: CanvasRenderingContext2D, x: number, gy: number, left: number): void {
+    const fade = Math.min(1, left / 0.6);
+    ctx.save();
+    ctx.globalAlpha = 0.28 * fade;
+    ctx.fillStyle = '#2a8aa8';
+    ctx.beginPath();
+    ctx.ellipse(x, gy - 24, 15, 29, 0, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = 0.85 * fade;
+    ctx.fillStyle = '#9fe6f4';
+    for (let k = 0; k < 4; k++) {
+      const t = (this.time * 0.9 + k / 4) % 1;
+      const dx = x - 9 + k * 6;
+      const dy = gy - 46 + t * 42;
+      ctx.beginPath();
+      ctx.moveTo(dx, dy - 2.6);
+      ctx.quadraticCurveTo(dx + 1.6, dy, dx, dy + 1.3);
+      ctx.quadraticCurveTo(dx - 1.6, dy, dx, dy - 2.6);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /** Vespera's Choir's Shelter: a bubble around her and a ghostly tether to every living Bell Echo. */
+  private drawShelter(ctx: CanvasRenderingContext2D, w: World, alpha: number): void {
+    const boss = w.enemies.find((e) => e.alive && e.kind === 'vespera' && e.sheltered);
+    if (!boss) return;
+    const bx = lerp(boss.px, boss.x, alpha);
+    const by = lerp(boss.py, boss.y, alpha) - 30;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(154,240,216,0.55)';
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([3, 4]);
+    ctx.lineDashOffset = -this.time * 20;
+    for (const e of w.enemies) {
+      if (!e.alive || e.kind !== 'bellecho') continue;
+      const ex = lerp(e.px, e.x, alpha);
+      const ey = lerp(e.py, e.y, alpha) - 20;
+      ctx.beginPath();
+      ctx.moveTo(ex, ey);
+      ctx.quadraticCurveTo((ex + bx) / 2, Math.min(ey, by) - 18, bx, by);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    const pulse = 1 + Math.sin(this.time * 4) * 0.04;
+    const g = ctx.createRadialGradient(bx, by, 10, bx, by, 34 * pulse);
+    g.addColorStop(0, 'rgba(154,240,216,0)');
+    g.addColorStop(0.8, 'rgba(154,240,216,0.12)');
+    g.addColorStop(1, 'rgba(200,255,240,0.45)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(bx, by, 34 * pulse, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
   private drawPlates(ctx: CanvasRenderingContext2D, e: Enemy, alpha: number): void {
     const x = lerp(e.px, e.x, alpha);
     const y = lerp(e.py, e.y, alpha) - e.radius * 2.6 - 6;

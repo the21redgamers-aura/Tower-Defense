@@ -396,6 +396,107 @@ const hollowstar = (ctx: Ctx, p: number): void => {
   ctx.fill();
 };
 
+// ==================================================================================
+// Vespera, the Drowned Bell: a great verdigris bell hanging from nothing, kelp in its crown,
+// a drowned sister's face singing from its mouth and a swinging clapper below. It floats.
+// ==================================================================================
+const vespera = (ctx: Ctx, p: number): void => {
+  const a = p * TAU;
+  const float = -40 + Math.sin(a) * 2.5;
+  const sway = Math.sin(a) * 0.06;
+  const bronze = '#4f8a78';
+  const bronzeD = '#24473e';
+  const rim = '#c9a050';
+  // shadow and dripping water
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.33)';
+  ctx.beginPath();
+  ctx.ellipse(0, -2, 17, 4, 0, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+  for (let k = 0; k < 5; k++) {
+    const t = (p * 1.5 + k / 5) % 1;
+    const x = -12 + k * 6 + Math.sin(k * 3.1) * 2;
+    glow(ctx, x, float + 18 + t * 22, 1.6, '#8fe0e8', 0.75 * (1 - t));
+  }
+  // ghostly choir wisps circling the bell
+  for (let k = 0; k < 3; k++) {
+    const ang = a * 0.5 + (k / 3) * TAU;
+    const wx = Math.cos(ang) * 26;
+    const wy = float - 4 + Math.sin(ang) * 9;
+    glow(ctx, wx, wy, 6, '#9af0d8', 0.35);
+    cel(ctx, smooth([[wx - 3, wy + 4], [wx - 3, wy - 2], [wx, wy - 5], [wx + 3, wy - 2], [wx + 3, wy + 4], [wx, wy + 2]]), '#d8fff2', { shade: 0.8, dark: '#7ac8b0', line: 0.6, alpha: 0.85 });
+    eyeDot(ctx, wx - 1, wy - 1.5, 0.5, INK, 0);
+    eyeDot(ctx, wx + 1, wy - 1.5, 0.5, INK, 0);
+  }
+  ctx.save();
+  ctx.translate(0, float);
+  ctx.rotate(sway);
+  // clapper on its chain, swinging opposite the bell
+  const cl = -sway * 40;
+  crease(ctx, [[0, 8], [cl * 0.5, 16], [cl, 22]], 1.1, '#3a2c1a', 1);
+  cel(ctx, oval(cl, 24, 4.2, 5), '#6a5a3a', { shade: 1.4, dark: '#2a2012', line: 0.9 });
+  // crown loop and kelp
+  cel(ctx, oval(0, -27, 5, 4.5), bronzeD, { shade: 1, dark: '#122620', line: 1 });
+  ctx.fillStyle = '#0e1c18';
+  ctx.beginPath();
+  ctx.ellipse(0, -27, 2.4, 2, 0, 0, TAU);
+  ctx.fill();
+  for (const [x0, len] of [[-9, 22], [-4, 14], [6, 26], [11, 16]] as const) {
+    const sx = Math.sin(a + x0) * 2;
+    crease(ctx, [[x0, -22], [x0 + sx - 1, -22 + len * 0.4], [x0 + sx * 1.5, -22 + len * 0.75], [x0 + sx, -22 + len]], 1.6, '#3f6a2a', 0.95);
+  }
+  // the bell body: narrow shoulders flaring to a heavy lip
+  cel(ctx, smooth([[-9, -24], [9, -24], [13, -14], [15, -2], [21, 8], [22, 11], [-22, 11], [-21, 8], [-15, -2], [-13, -14]]), bronze, { shade: 5, dark: bronzeD, hi: '#9ad8c0', line: 1.2 });
+  // gilded bands and raised lettering
+  cel(ctx, poly([[-13.5, -15], [13.5, -15], [14, -12.5], [-14, -12.5]]), rim, { shade: 0.6, dark: '#7a5a22', line: 0.7 });
+  cel(ctx, smooth([[-22, 8], [22, 8], [23, 12], [-23, 12]]), rim, { shade: 0.9, dark: '#7a5a22', line: 0.9 });
+  for (let k = 0; k < 7; k++) {
+    const x = -10 + k * 3.4;
+    crease(ctx, [[x, -10], [x + 1, -8.5]], 0.7, '#1e3a32', 0.8);
+  }
+  // patina streaks
+  crease(ctx, [[-8, -12], [-10, -4], [-13, 5]], 1.1, '#8fd8b8', 0.55);
+  crease(ctx, [[10, -11], [12, -3]], 0.9, '#1e3a32', 0.6);
+  // mouth of the bell: dark hollow with the drowned face singing inside
+  ctx.fillStyle = '#081210';
+  ctx.beginPath();
+  ctx.ellipse(0, 11, 19, 4.2, 0, 0, TAU);
+  ctx.fill();
+  glow(ctx, 0, 2, 12, '#9af0d8', 0.4);
+  cel(ctx, smooth([[-6, -6], [0, -9], [6, -6], [7, 2], [4, 8], [0, 9.5], [-4, 8], [-7, 2]]), '#cfe8e0', { shade: 1.6, dark: '#7aa8a0', hi: '#ffffff', line: 0.9 });
+  // veil of hair, wet against the face
+  cel(ctx, smooth([[-7.5, -5], [-4, -9.5], [3, -10], [8, -5], [8.5, 4], [6.5, 1], [5, -5], [0, -7], [-5, -5], [-6.5, 1], [-8.5, 4]]), '#2a3a44', { shade: 1, dark: '#101a20', line: 0.8 });
+  // closed eyes and an open, singing mouth
+  crease(ctx, [[-4.2, -1.5], [-2.8, -0.6], [-1.4, -1.4]], 0.8, INK, 0.9);
+  crease(ctx, [[1.4, -1.4], [2.8, -0.6], [4.2, -1.5]], 0.8, INK, 0.9);
+  const sing = 1.6 + Math.sin(a * 2) * 0.6;
+  cel(ctx, oval(0, 4.2, 1.6, sing), '#2a1018', { shade: 0.4, line: 0.6, hi: null });
+  ctx.restore();
+};
+
+// Bell Echo: a little green-bronze bell with a ghost's trailing tail and two pin-prick eyes.
+const bellecho = (ctx: Ctx, p: number): void => {
+  const a = p * TAU;
+  const float = -15 + Math.sin(a * 2) * 2;
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.beginPath();
+  ctx.ellipse(0, -1, 6, 1.8, 0, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+  glow(ctx, 0, float, 10, '#9af0d8', 0.4);
+  // ghost tail
+  const wav = Math.sin(a * 3) * 2;
+  cel(ctx, smooth([[-4, float + 2], [4, float + 2], [3 + wav, float + 8], [wav, float + 12], [-3 + wav, float + 8]]), '#d8fff2', { shade: 1, dark: '#7ac8b0', line: 0.6, alpha: 0.8, hi: null });
+  // bell
+  cel(ctx, smooth([[-3, float - 7], [3, float - 7], [4.5, float - 2], [7, float + 3], [-7, float + 3], [-4.5, float - 2]]), '#5a9a84', { shade: 1.6, dark: '#24473e', hi: '#aee8d0', line: 0.9 });
+  cel(ctx, poly([[-7.2, float + 2], [7.2, float + 2], [7.6, float + 4], [-7.6, float + 4]]), '#c9a050', { shade: 0.4, dark: '#7a5a22', line: 0.6 });
+  cel(ctx, oval(0, float - 8, 1.8, 1.5), '#24473e', { shade: 0.4, line: 0.6, hi: null });
+  eyeDot(ctx, -2, float - 2, 0.8, '#eafff8', 1);
+  eyeDot(ctx, 2, float - 2, 0.8, '#eafff8', 1);
+};
+
 export const ENEMY_LOOKS_II = {
   frosttroll: { box: 52, draw: frosttroll },
   burrower: { box: 42, draw: burrower },
@@ -404,4 +505,6 @@ export const ENEMY_LOOKS_II = {
   rimeclaw: { box: 104, draw: rimeclaw },
   ozhar: { box: 116, draw: ozhar },
   hollowstar: { box: 116, draw: hollowstar },
+  vespera: { box: 108, draw: vespera },
+  bellecho: { box: 36, draw: bellecho },
 } satisfies Record<string, EnemyLook>;

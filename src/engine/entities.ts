@@ -84,6 +84,8 @@ export class Enemy {
   sinceHit = 0;
   burrowT = 0;
   plates = 0;
+  /** Vespera: true while any Bell Echo lives (Choir's Shelter halves damage taken). */
+  sheltered = false;
   plateT = 0;
 
   reset(def: EnemyDef): void {
@@ -117,6 +119,7 @@ export class Enemy {
     this.abil3T = 0;
     this.bossFlag = false;
     this.sinceHit = this.burrowT = this.plates = this.plateT = 0;
+    this.sheltered = false;
     this.anim = 0;
     this.pathDist = 0;
     this.lateral = 0;
@@ -172,6 +175,8 @@ export class Tower {
   haste = 1;
   rangeBuff = 1;
   stunImmune = false;
+  /** Drenched by Vespera's Toll of the Deep: half attack speed while above 0. */
+  drenchT = 0;
   rampTargetId = -1;
   ramp = 0;
   shotCount = 0;
