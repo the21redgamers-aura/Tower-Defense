@@ -25,6 +25,8 @@ export interface Settings {
   sandbox: boolean;
   showBriefings: boolean;
   heraldSubtitles: boolean;
+  /** Call the next wave automatically once the field is clear. */
+  autoWave: boolean;
 }
 
 export interface SaveV1 {
@@ -40,7 +42,7 @@ export interface SaveV1 {
 export type SaveData = SaveV1;
 
 export function defaultSettings(): Settings {
-  return { master: 0.8, sfx: 0.8, music: 0.5, voice: 0.9, muted: false, floatingText: true, screenShake: true, reduceMotion: false, sandbox: false, showBriefings: true, heraldSubtitles: true };
+  return { master: 0.8, sfx: 0.8, music: 0.5, voice: 0.9, muted: false, floatingText: true, screenShake: true, reduceMotion: false, sandbox: false, showBriefings: true, heraldSubtitles: true, autoWave: false };
 }
 
 export function defaultMapProgress(): MapProgress {
@@ -82,6 +84,7 @@ export function validateSettings(v: unknown): Settings {
     sandbox: bool(v.sandbox, d.sandbox),
     showBriefings: bool(v.showBriefings, d.showBriefings),
     heraldSubtitles: bool(v.heraldSubtitles, d.heraldSubtitles),
+    autoWave: bool(v.autoWave, d.autoWave),
   };
 }
 

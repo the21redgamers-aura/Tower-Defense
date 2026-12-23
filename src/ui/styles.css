@@ -496,3 +496,11 @@ img.silhouette { filter: brightness(0) drop-shadow(0 0 1px #a89c8699); opacity: 
 .feat-reward svg { width: 14px; height: 14px; }
 .feat-line { color: #ffd76a; font-size: 13px; }
 .feat-line svg { width: 14px; height: 14px; vertical-align: -2px; }
+
+/* ---- Upgrade preview + Auto-Wave ---- */
+.upg-delta { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 12px; font-weight: 700; }
+.upg-delta .up { color: #8fe07a; }
+.upg-delta .down { color: #ff8a7a; }
+.autowave { display: inline-flex; align-items: center; gap: 4px; }
+.autowave svg { width: 14px; height: 14px; }
+.autowave.active { border-color: var(--gold); color: #ffe7a8; background: linear-gradient(#5a4618, #3a2c0e); box-shadow: 0 0 8px #e6c16950; }

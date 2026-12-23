@@ -95,3 +95,13 @@ describe('Lightning Rod', () => {
     expect(b.hp).toBeLessThan(bHp);
   });
 });
+
+describe('settings', () => {
+  it('Auto-Wave defaults off and survives a save round-trip', () => {
+    const s = defaultSave();
+    expect(s.settings.autoWave).toBe(false);
+    s.settings.autoWave = true;
+    expect(validateSave(JSON.parse(JSON.stringify(s))).settings.autoWave).toBe(true);
+    expect(validateSave({ settings: { autoWave: 'yes' } }).settings.autoWave).toBe(false);
+  });
+});

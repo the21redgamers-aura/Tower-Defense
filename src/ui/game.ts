@@ -4,7 +4,7 @@ import { ENEMIES } from '../data/enemies';
 import { MAPS } from '../data/maps';
 import { CAMPAIGNS, isCampaignFinale } from '../data/campaigns';
 import { MUTATORS } from '../data/mutators';
-import { TOWERS, buildCost } from '../data/towers';
+import { TOWERS, buildCost, resolveStats } from '../data/towers';
 import { abilityCooldown, MAX_CHAMPION_LEVEL } from '../engine/champion';
 import { CHAMPION_COST, COLS, ROWS, TILE } from '../engine/constants';
 import { earlyCallBonus, starsFor, xpForLevel } from '../engine/economy';
@@ -71,6 +71,9 @@ export class GameSession {
   private sideDirty = true;
   private sideKey = '';
   private toastT = 0;
+  private readonly hAuto: HTMLElement;
+  /** Sim time at which the field was last seen empty between waves (Auto-Wave). */
+  private clearSince = -1;
   private featCheckT = 1;
   private bannerT = 0;
   private lastTap = { t: 0, tx: -1, ty: -1 };
@@ -129,6 +132,8 @@ export class GameSession {
     this.hGold = h('span', { class: 'v' });
     this.hWave = h('span', { class: 'v' });
     this.hCall = h('button', { class: 'callwave primary', title: 'Call the next wave early for bonus gold (N)', onclick: () => this.callWave() }, 'Call Wave');
+    this.hAuto = h('button', { class: 'small autowave', title: 'Auto-Wave (A): call each next wave as soon as the field is clear, collecting the early-call bonus', onclick: () => this.toggleAutoWave() }, icon('refresh'), 'Auto');
+    this.hAuto.classList.toggle('active', app.save.settings.autoWave);
     this.hPreview = h('div', { class: 'preview', title: 'Next wave' });
     const speedBox = h('div', { class: 'speed row' });
     for (const s of SPEEDS) {
@@ -146,7 +151,7 @@ export class GameSession {
       h('span', { class: 'stat', title: 'Wave' }, icon('flag'), this.hWave),
       this.hPreview,
       h('div', { class: 'spacer' }),
-      this.hBulb, this.hCall, speedBox, this.hPause, this.hMute,
+      this.hBulb, this.hCall, this.hAuto, speedBox, this.hPause, this.hMute,
       h('button', { class: 'small icon-btn', title: 'Menu (Esc)', onclick: () => this.openPauseMenu() }, icon('menu')),
     );
 
@@ -250,6 +255,7 @@ export class GameSession {
     const evs = this.world.drainEvents();
     for (const ev of evs) this.onEvent(ev);
     this.tracker.observe(this.world);
+    this.tickAutoWave();
     if (!this.ended && (this.featCheckT -= dt) <= 0) {
       this.featCheckT = 1;
       this.checkLiveFeats();
@@ -330,6 +336,31 @@ export class GameSession {
     if (bonus < 0) return;
     if (bonus > 0) this.renderer.effects.float(this.world.keepX, this.world.keepY - 30, `+${bonus}g early`, '#ffd23a', 9, 1.2);
     audio.play('horn');
+  }
+
+  private toggleAutoWave(): void {
+    const s = this.app.save.settings;
+    s.autoWave = !s.autoWave;
+    this.app.persist();
+    this.hAuto.classList.toggle('active', s.autoWave);
+    this.clearSince = -1;
+    this.toast(s.autoWave ? 'Auto-Wave on: waves start as soon as the field is clear' : 'Auto-Wave off', false);
+    audio.play('click');
+  }
+
+  /** Auto-Wave: after the first wave, call the next one ~1.5s (game time) after the field empties. */
+  private tickAutoWave(): void {
+    const w = this.world;
+    if (!this.app.save.settings.autoWave || this.ended || this.paused || this.drafting || w.boons.draft) return;
+    if (w.state !== 'playing' || w.waves.current < 1 || !w.waves.canCallEarly() || w.enemies.some((e) => e.alive)) {
+      this.clearSince = -1;
+      return;
+    }
+    if (this.clearSince < 0) this.clearSince = w.time;
+    else if (w.time - this.clearSince >= 1.5) {
+      this.clearSince = -1;
+      this.callWave();
+    }
   }
 
   private setSpeed(s: number): void {
@@ -530,6 +561,7 @@ export class GameSession {
     else if (k === 'q' || k === 'Q') this.ability(0);
     else if (k === 'w' || k === 'W') this.ability(1);
     else if (k === 'n' || k === 'N') this.callWave();
+    else if (k === 'a' || k === 'A') this.toggleAutoWave();
     else if (k === 'h' || k === 'H') this.askHint();
     else if (k === 'g' || k === 'G') this.openTowerGuide();
     else if (k === 'u' || k === 'U') this.upgradeSelected(null);
@@ -792,6 +824,7 @@ export class GameSession {
       },
       h('span', { class: 'nm' }, `${opt.info.name}${p === null ? ' (U)' : ''}`),
       h('span', null, opt.info.desc),
+      this.upgradeDelta(t, p),
       h('span', { class: opt.allowed ? 'cost' : 'bad' }, opt.allowed ? `${cost}g` : opt.reason));
       if (opt.allowed) this.gated.push({ el: ub, ok: () => w.gold >= cost });
       side.append(ub);
@@ -820,6 +853,29 @@ export class GameSession {
       this.opts.purist ? h('button', { class: 'danger', disabled: true, title: 'Purist runs cannot sell' }, 'No selling') : h('button', { class: 'danger', title: 'Sell (Backspace/Delete)', onclick: () => this.sellSelected() }, `Sell ${w.sellValue(t)}g`),
       h('button', { class: 'small', title: 'Close (Esc)', onclick: () => this.deselect() }, 'Close'),
     ));
+  }
+
+  /** "DPS 22 → 33 · Range 4.2 → 4.5": what the next upgrade on this path changes, with boons and buffs applied. */
+  private upgradeDelta(t: Tower, p: PathId | null): HTMLElement | null {
+    const w = this.world;
+    const def = t.def;
+    const tier = def.family === 'linear' ? t.tier + 1 : t.tier;
+    const a = p === 'A' ? t.pathA + 1 : t.pathA;
+    const b = p === 'B' ? t.pathB + 1 : t.pathB;
+    const before = { dps: towerDps(w, t), range: towerRange(w, t) / TILE, air: t.stats.hitsAir };
+    const saved = t.stats;
+    t.stats = resolveStats(def, tier, a, b);
+    const after = { dps: towerDps(w, t), range: towerRange(w, t) / TILE, air: t.stats.hitsAir };
+    t.stats = saved;
+    const parts: HTMLElement[] = [];
+    const delta = (label: string, x: number, y: number, digits: number): void => {
+      if (Math.abs(y - x) < (digits ? 0.05 : 0.5)) return;
+      parts.push(h('span', { class: y > x ? 'up' : 'down' }, `${label} ${x.toFixed(digits)} \u2192 ${y.toFixed(digits)}`));
+    };
+    if (before.dps > 0 || after.dps > 0) delta('DPS', before.dps, after.dps, 0);
+    delta('Range', before.range, after.range, 1);
+    if (!before.air && after.air) parts.push(h('span', { class: 'up' }, 'Hits air'));
+    return parts.length ? h('span', { class: 'upg-delta' }, ...parts) : null;
   }
 
   // ---------- Astral Boons ----------
