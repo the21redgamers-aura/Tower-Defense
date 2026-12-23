@@ -1,7 +1,8 @@
 import type { Enemy, Tower } from './entities';
 
 export function canBeControlled(e: Enemy): boolean {
-  return e.phaseT <= 0;
+  // Storm Harpies ride the wind: no slow, freeze or stun ever sticks.
+  return e.phaseT <= 0 && e.kind !== 'harpy';
 }
 
 export function applyPoison(e: Enemy, dps: number, dur: number, stacks: number, src: Tower | null): void {
@@ -81,6 +82,7 @@ export function speedFactor(e: Enemy): number {
   if (e.lungeT > 0) f *= 1.8;
   if (e.enraged) f *= 1.4;
   if (e.lanternT > 0) f *= 1.2;
+  if (e.burrowT > 0) f *= e.boss ? 1.4 : 1.6;
   return f;
 }
 

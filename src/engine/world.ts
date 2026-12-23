@@ -85,7 +85,8 @@ export class World implements WaveHost {
   readonly blockers: Blocker[] = [];
   readonly projectiles = new Pool<Projectile>(() => new Projectile(), 1024);
   readonly zones = new Pool<Zone>(() => new Zone(), 128);
-  private readonly hash = new SpatialHash<Enemy>(COLS, ROWS, TILE);
+  /** Spatial index of live enemies, rebuilt every tick. */
+  readonly hash = new SpatialHash<Enemy>(COLS, ROWS, TILE);
   private readonly queryBuf: Enemy[] = [];
   events: GameEvent[] = [];
 
@@ -118,6 +119,8 @@ export class World implements WaveHost {
     this.map = cfg.map;
     this.diff = DIFFICULTY[cfg.difficulty];
     this.mods = cfg.mods;
+    // The Skyhook Ballista is standard issue across the Starfall Reaches.
+    if (cfg.map.campaign >= 1 && !this.mods.unlocked.has('ballista')) this.mods = { ...cfg.mods, unlocked: new Set([...cfg.mods.unlocked, 'ballista']) };
     this.grid = new Grid(cfg.map);
     this.shrines = new ShrineSystem(cfg.map);
     claimShrineTiles(this);
@@ -252,6 +255,7 @@ export class World implements WaveHost {
     const t = new Tower(this.nextId++, def, tx, ty, TILE);
     t.invested = cost;
     t.highGround = this.grid.kind(tx, ty) === 'high';
+    t.ley = this.grid.kind(tx, ty) === 'ley';
     t.stats = resolveStats(def, 1, 0, 0);
     t.cd = 0.2;
     this.towers.push(t);

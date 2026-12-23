@@ -14,7 +14,9 @@ export type TileKind =
   | 'portal'
   | 'bog'
   | 'fountain'
-  | 'pillar';
+  | 'pillar'
+  | 'ice'
+  | 'ley';
 
 const CHAR_TO_TILE: Record<string, TileKind> = {
   '.': 'grass',
@@ -30,10 +32,12 @@ const CHAR_TO_TILE: Record<string, TileKind> = {
   b: 'bog',
   f: 'fountain',
   x: 'pillar',
+  i: 'ice',
+  L: 'ley',
 };
 
-const WALKABLE: ReadonlySet<TileKind> = new Set<TileKind>(['grass', 'high', 'road', 'causeway', 'keep', 'portal', 'bog']);
-const BUILDABLE: ReadonlySet<TileKind> = new Set<TileKind>(['grass', 'high']);
+const WALKABLE: ReadonlySet<TileKind> = new Set<TileKind>(['grass', 'high', 'road', 'causeway', 'keep', 'portal', 'bog', 'ice']);
+const BUILDABLE: ReadonlySet<TileKind> = new Set<TileKind>(['grass', 'high', 'ley']);
 
 export function tileFromChar(ch: string): TileKind {
   const t = CHAR_TO_TILE[ch];
@@ -69,7 +73,7 @@ export class Grid {
           if (!this.inBounds(x, y)) continue;
           const i2 = this.idx(x, y);
           const cur = this.tiles[i2];
-          if (cur !== 'keep' && cur !== 'portal') this.tiles[i2] = paint;
+          if (cur !== 'keep' && cur !== 'portal' && cur !== 'ice') this.tiles[i2] = paint;
         }
       }
     }

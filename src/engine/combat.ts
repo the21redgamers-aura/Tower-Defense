@@ -5,6 +5,7 @@ import { SIPHON_CAP_PER_WAVE } from './constants';
 import type { Enemy, Tower } from './entities';
 import { spawnEnemy } from './enemies';
 import { mirrorBlocks, mirrorOnHit } from './newEnemies';
+import { plateBlocks } from './frontier';
 import { shrineBountyMult } from './shrines';
 import { VET_KILLS, vetRank } from './veteran';
 import type { World } from './world';
@@ -49,7 +50,8 @@ export function dealDamage(
   crit = false,
   showNumber = true,
 ): number {
-  if (!e.alive || amount <= 0) return 0;
+  if (!e.alive || amount <= 0 || e.burrowT > 0) return 0;
+  if (plateBlocks(w, e, type)) return 0;
   if (e.kind === 'mirrorwisp') {
     if (mirrorBlocks(e, type)) return 0;
     mirrorOnHit(w, e, type);
@@ -61,6 +63,7 @@ export function dealDamage(
     final -= absorbed;
   }
   if (final <= 0) return 0;
+  e.sinceHit = 0;
   const dealt = Math.min(final, e.hp);
   e.hp -= final;
   if (showNumber) e.hitFlash = 0.08;

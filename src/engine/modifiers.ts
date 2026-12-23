@@ -33,6 +33,7 @@ export function modifiersFromNodes(nodes: Iterable<string>, sandbox: boolean): M
     startGold: 0, lives: 0, interest: 0, interestCap: 0, refund: BASE_REFUND, atkSpeed: 1, range: 1, abilityCd: 0,
     bossDmg: 0, champStartLevel: 1, champUltimate: false, unlocked, sandboxGold: sandbox ? 5000 : 0,
   };
+  if (sandbox) unlocked.add('ballista');
   const ranks = skillRanks(nodes);
   if (sandbox) for (const n of SKILL_NODES) ranks.set(n.id, n.ranks.length);
   for (const [id, owned] of ranks) {

@@ -29,6 +29,7 @@ const INK = '#160e14';
 const MUZZLE: Record<TowerKind, string> = {
   watchtower: '#f4e7b0', mortar: '#ffb347', frostweaver: '#bff3ff', arcane: '#e08aff', thornward: '#9be36a',
   stormcaller: '#bfe8ff', alchemist: '#ff9a2a', paladin: '#ffe680',
+  ballista: '#e8dcc0',
 };
 
 export const easeOutBack = (u: number): number => {

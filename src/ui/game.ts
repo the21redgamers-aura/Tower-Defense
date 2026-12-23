@@ -1,7 +1,8 @@
 import { audio } from '../audio/audio';
 import { DIFFICULTY } from '../data/difficulty';
 import { ENEMIES } from '../data/enemies';
-import { EPILOGUE, MAPS } from '../data/maps';
+import { MAPS } from '../data/maps';
+import { CAMPAIGNS, isCampaignFinale } from '../data/campaigns';
 import { MUTATORS } from '../data/mutators';
 import { TOWERS, buildCost } from '../data/towers';
 import { abilityCooldown, MAX_CHAMPION_LEVEL } from '../engine/champion';
@@ -684,6 +685,8 @@ export class GameSession {
     for (const k of TOWER_KINDS) {
       const def = TOWERS[k];
       const unlocked = w.mods.unlocked.has(k);
+      // The Ballista belongs to Campaign II; do not tease it as a Skill Tree unlock elsewhere.
+      if (k === 'ballista' && !unlocked) continue;
       const cost = buildCost(def);
       const btn = h('button', {
         class: `build-btn${this.placing === k ? ' sel' : ''}${unlocked ? '' : ' locked'}`,
@@ -835,7 +838,7 @@ export class GameSession {
           h('div', { class: 'tg-name' }, def.name, towerTypeBadges(k, true)),
           h('div', { class: 'tg-role gold' }, def.role),
           h('div', { class: 'tg-desc' }, def.desc),
-          h('div', { class: 'tg-meta muted' }, `${buildCost(def)}g · ${def.base.dmgType} damage · ${def.base.hitsAir ? 'hits air' : 'ground only'}${unlocked ? '' : ' · locked (Skill Tree)'}`),
+          h('div', { class: 'tg-meta muted' }, `${buildCost(def)}g · ${def.base.dmgType} damage · ${def.base.hitsAir ? 'hits air' : 'ground only'}${unlocked ? '' : k === 'ballista' ? ' · Campaign II maps' : ' · locked (Skill Tree)'}`),
         ));
     });
     closeFn = this.app.modal((close) => {
@@ -1040,7 +1043,7 @@ export class GameSession {
     const extra = commitMatchEnd(this.app, { mapId: this.map.id, diff: this.diff, endless: this.endless, won, opts: this.opts, world: w, tracker: this.tracker });
     shards += extra.shards;
     this.resultNotes = extra.notes;
-    const isFinale = won && !this.endless && !this.opts.daily && this.map.id === MAPS.length - 1;
+    const isFinale = won && !this.endless && !this.opts.daily && isCampaignFinale(this.map.id);
     window.setTimeout(() => this.showResults(won, starCount, shards, isFinale), 900);
   }
 
@@ -1089,7 +1092,8 @@ export class GameSession {
       if (this.opts.daily) {
         row.append(h('button', { class: 'primary', onclick: () => { close(); this.app.endSession(); this.app.show('menu'); } }, icon('back'), 'Main Menu'));
       } else if (won && nextMap && !this.endless) {
-        row.append(h('button', { class: 'primary', onclick: () => { close(); this.app.selectedMap = nextMap.id; this.app.quitToMap(); } }, 'Next Map', icon('next')));
+        const newCampaign = nextMap.campaign !== this.map.campaign;
+        row.append(h('button', { class: 'primary', onclick: () => { close(); this.app.selectedMap = nextMap.id; this.app.quitToMap(); } }, newCampaign ? `Begin ${CAMPAIGNS[nextMap.campaign]?.short ?? 'next campaign'}` : 'Next Map', icon('next')));
       } else {
         row.append(h('button', { class: 'primary', onclick: () => { close(); this.app.quitToMap(); } }, icon('map'), 'World Map'));
       }
@@ -1098,8 +1102,9 @@ export class GameSession {
     }, false);
     if (finale) {
       this.app.modal((close) => h('div', null,
-        h('h2', { class: 'gold' }, 'Epilogue: Dawn over Eldoria'),
-        h('p', { style: 'line-height:1.6' }, EPILOGUE),
+        h('h2', { class: 'gold' }, CAMPAIGNS[this.map.campaign]?.epilogueTitle ?? 'Epilogue'),
+        h('p', { style: 'line-height:1.6' }, CAMPAIGNS[this.map.campaign]?.epilogue ?? ''),
+        this.map.campaign === 0 ? h('p', { class: 'gold', style: 'line-height:1.5' }, 'But far to the north, a shard of the Crown is falling... Campaign II: The Starfall Reaches is now open on the World Map.') : null,
         h('button', { class: 'primary', onclick: close }, 'The End'),
       ), false);
     }

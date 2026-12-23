@@ -1,3 +1,4 @@
+import { LEY_DMG } from './frontier';
 import type { TargetMode } from '../types';
 import { HIGH_GROUND_RANGE } from './constants';
 import { VET_DMG, vetRank } from './veteran';
@@ -35,7 +36,7 @@ export function towerRate(w: World, t: Tower): number {
 }
 
 export function towerDamage(w: World, t: Tower): number {
-  let d = t.stats.damage * w.boons.dmg[t.kind] * (1 + VET_DMG * vetRank(t));
+  let d = t.stats.damage * w.boons.dmg[t.kind] * (1 + VET_DMG * vetRank(t)) * (t.ley ? LEY_DMG : 1);
   const c = t.champion;
   if (c) {
     d *= 1.35 * (1 + 0.04 * (c.level - 1));
@@ -58,7 +59,7 @@ export function towerDps(w: World, t: Tower): number {
 const candidates: Enemy[] = [];
 
 function targetable(t: Tower, e: Enemy): boolean {
-  return e.alive && (!e.flying || t.stats.hitsAir);
+  return e.alive && e.burrowT <= 0 && (!e.flying || t.stats.hitsAir);
 }
 
 function score(mode: TargetMode, e: Enemy, t: Tower): number {
@@ -151,6 +152,14 @@ function fire(w: World, t: Tower, range: number): boolean {
         const p = launch(w, 'arrow', t, t.x, t.y - 10, e, e.x, e.y, dmg * crit, 0);
         if (p) p.crit = crit > 1;
       }
+      aimAt(t, targets[0] as Enemy);
+      w.emit({ t: 'fire', tower: t.kind, x: t.x, y: t.y });
+      return true;
+    }
+    case 'bolt': {
+      acquireTargets(w, t, range, st.multishot, targets);
+      if (targets.length === 0) return false;
+      for (const e of targets) fireBolt(w, t, Math.atan2(e.y - (t.y - 12), e.x - t.x), range * 1.15, dmg * rollCrit(w, t), true);
       aimAt(t, targets[0] as Enemy);
       w.emit({ t: 'fire', tower: t.kind, x: t.x, y: t.y });
       return true;
@@ -290,6 +299,33 @@ export function chainLightning(w: World, t: Tower, first: Enemy, chains: number,
     cur = next;
   }
   w.emit({ t: 'zap', pts, heavy });
+}
+
+const boltHits: Enemy[] = [];
+
+/**
+ * Skyhook bolt: an instant line from the tower that damages every targetable enemy it crosses,
+ * nearest first. The first one hit is pinned (slowed) if the tower has Harpoon Bolts.
+ */
+export function fireBolt(w: World, t: Tower, ang: number, reach: number, dmg: number, pin: boolean): void {
+  const st = t.stats;
+  const ax = t.x;
+  const ay = t.y - 12;
+  const bx = ax + Math.cos(ang) * reach;
+  const by = ay + Math.sin(ang) * reach;
+  w.queryEnemiesInto((ax + bx) / 2, (ay + by) / 2, reach / 2 + 16, near);
+  boltHits.length = 0;
+  for (const o of near) if (targetable(t, o) && distToSegment(o.x, o.y, ax, ay, bx, by) <= o.radius + 5) boltHits.push(o);
+  boltHits.sort((a, b) => (a.x - ax) ** 2 + (a.y - ay) ** 2 - ((b.x - ax) ** 2 + (b.y - ay) ** 2));
+  let first = pin;
+  const crit = dmg > towerDamage(w, t) * 1.01;
+  for (const o of boltHits) {
+    const d = dmg * (o.flying ? st.airMult : 1);
+    if (first && st.chillSlow > 0) applyChill(o, st.chillSlow, st.chillDur, 0);
+    first = false;
+    dealDamage(w, o, d, st.dmgType, t, st.armorPen, crit);
+  }
+  w.emit({ t: 'bolt', x1: ax, y1: ay, x2: bx, y2: by, hits: boltHits.length });
 }
 
 function distToSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {

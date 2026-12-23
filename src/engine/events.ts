@@ -7,6 +7,7 @@ export type GameEvent =
   | { t: 'explode'; x: number; y: number; r: number; fire: boolean }
   | { t: 'pulse'; x: number; y: number; r: number; color: string }
   | { t: 'beam'; x1: number; y1: number; x2: number; y2: number; power: number }
+  | { t: 'bolt'; x1: number; y1: number; x2: number; y2: number; hits: number }
   | { t: 'zap'; pts: number[]; heavy: boolean }
   | { t: 'damage'; x: number; y: number; amount: number; crit: boolean }
   | { t: 'death'; kind: EnemyKind; x: number; y: number; bounty: number; boss: boolean; gilded?: boolean }
@@ -16,6 +17,9 @@ export type GameEvent =
   | { t: 'waveClear'; wave: number; bonus: number; interest: number; heal: number }
   | { t: 'bossSpawn'; kind: BossKind }
   | { t: 'bossAbility'; kind: BossKind; name: string; x: number; y: number; r: number }
+  | { t: 'burrow'; x: number; y: number; up: boolean; big: boolean }
+  | { t: 'regrow'; x: number; y: number }
+  | { t: 'plateBreak'; x: number; y: number; left: number }
   | { t: 'bossTelegraph'; kind: BossKind; name: string; x: number; y: number; r: number; dur: number }
   | { t: 'mirror'; x: number; y: number; dmg: 'physical' | 'magic' }
   | { t: 'shrine'; idx: number; choice: 'life' | 'slow' | 'gold'; x: number; y: number }

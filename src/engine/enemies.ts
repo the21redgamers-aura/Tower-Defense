@@ -5,6 +5,7 @@ import { COLS, ROWS, TILE } from './constants';
 import { Enemy } from './entities';
 import { bestNeighbor, UNREACHABLE } from './flowfield';
 import { bountyScale, hpScale, speedScale } from './economy';
+import { initFrontier, ICE_SPEED, startBurrow, tickFrontier } from './frontier';
 import { applyLanternAuras, tickMirror } from './newEnemies';
 import { speedFactor, tickStatusTimers } from './status';
 import { PHASE_ABIL, WindAbil, crossedPhase, startWind, tickWind } from './telegraph';
@@ -58,6 +59,9 @@ export function spawnEnemy(w: World, kind: EnemyKind, wave: number, opts: SpawnO
   e.abilT = kind === 'necromancer' ? 3 : kind === 'cultist' ? 3 : kind === 'shaman' ? 2 : def.boss ? 5 : 0;
   e.abil2T = def.boss ? 8 : 0;
   e.phaseCd = 2 + w.rng.range(0, 3);
+  initFrontier(e, w.rng.range(0, 2));
+  if (kind === 'rimeclaw') e.abil3T = 10;
+  if (kind === 'ozhar') e.abil3T = 0;
 
   const from = opts.from;
   if (from) {
@@ -147,8 +151,44 @@ function fireWind(w: World, e: Enemy, a: WindAbil): void {
       for (let i = 0; i < 4; i++) spawnEnemy(w, 'skeleton', e.wave, { from: e, offset: 8 + i * 8 });
       w.emit({ t: 'bossAbility', kind: 'malakor', name: 'Raise Legion', x: e.x, y: e.y, r: 40 });
       break;
+    case WindAbil.FrostBreath:
+      stunTowersNear(w, e.x, e.y, 112, 2.5);
+      w.emit({ t: 'bossAbility', kind: 'rimeclaw', name: 'Frost Breath', x: e.x, y: e.y, r: 112 });
+      break;
+    case WindAbil.Eclipse:
+      stunTowersNear(w, e.x, e.y, 144, 3);
+      w.emit({ t: 'bossAbility', kind: 'hollowstar', name: 'Eclipse', x: e.x, y: e.y, r: 144 });
+      w.emit({ t: 'shake', amount: 8 });
+      break;
+    case WindAbil.Sandsink:
+      startBurrow(w, e, 3);
+      w.emit({ t: 'bossAbility', kind: 'ozhar', name: 'Sandsink', x: e.x, y: e.y, r: 48 });
+      break;
     default:
       break;
+  }
+}
+
+/** Next scheduled cast a phase-shift telegraph replaces, so the boss does not double up. */
+function resetAfterPhase(e: Enemy, a: WindAbil, cd: number): void {
+  switch (a) {
+    case WindAbil.RaiseLegion:
+      e.abil2T = 9 * cd;
+      break;
+    case WindAbil.AbyssalRoar:
+      e.abilT = 14 * cd;
+      break;
+    case WindAbil.FrostBreath:
+      e.abilT = 12 * cd;
+      break;
+    case WindAbil.Eclipse:
+      e.abilT = 14 * cd;
+      break;
+    case WindAbil.Sandsink:
+      e.abilT = 13 * cd;
+      break;
+    default:
+      e.abil2T = 12 * cd;
   }
 }
 
@@ -159,15 +199,63 @@ function abilities(w: World, e: Enemy, dt: number): void {
     if (fired !== WindAbil.None) fireWind(w, e, fired);
     if (crossedPhase(e)) {
       const a = PHASE_ABIL[e.kind as BossKind];
-      if (startWind(w, e, a)) {
-        // The phase shift replaces the next scheduled cast of that ability.
-        if (a === WindAbil.RaiseLegion) e.abil2T = 9 * cd;
-        else if (a === WindAbil.AbyssalRoar) e.abilT = 14 * cd;
-        else e.abil2T = 12 * cd;
-      }
+      if (startWind(w, e, a)) resetAfterPhase(e, a, cd);
     }
   }
+  tickFrontier(w, e, dt);
   switch (e.kind) {
+    case 'rimeclaw':
+      if ((e.abilT -= dt) <= 0) {
+        e.abilT = 12 * cd;
+        if (!startWind(w, e, WindAbil.FrostBreath)) e.abilT = 0.5;
+      }
+      if ((e.abil2T -= dt) <= 0) {
+        e.abil2T = 11 * cd;
+        e.shield = Math.max(e.shield, e.maxHp * 0.18);
+        w.emit({ t: 'bossAbility', kind: 'rimeclaw', name: 'Glacial Plating', x: e.x, y: e.y, r: 30 });
+      }
+      if ((e.abil3T -= dt) <= 0) {
+        e.abil3T = 14 * cd;
+        e.castT = Math.max(e.castT, 0.6);
+        for (let i = 0; i < 2; i++) spawnEnemy(w, 'frosttroll', e.wave, { from: e, offset: 10 + i * 12, hpMult: 0.6 });
+        w.emit({ t: 'bossAbility', kind: 'rimeclaw', name: 'Avalanche', x: e.x, y: e.y, r: 40 });
+      }
+      break;
+    case 'ozhar':
+      if (e.burrowT <= 0 && (e.abilT -= dt) <= 0) {
+        e.abilT = 13 * cd;
+        if (!startWind(w, e, WindAbil.Sandsink)) e.abilT = 0.5;
+      }
+      if (e.burrowT <= 0 && (e.abil2T -= dt) <= 0) {
+        e.abil2T = 9 * cd;
+        for (let i = 0; i < 3; i++) spawnEnemy(w, 'burrower', e.wave, { from: e, offset: 6 + i * 10, hpMult: 0.7 });
+        w.emit({ t: 'bossAbility', kind: 'ozhar', name: 'Brood Call', x: e.x, y: e.y, r: 40 });
+      }
+      if (!e.bossFlag && e.hp < e.maxHp * 0.4) {
+        e.bossFlag = true;
+        e.armor = Math.min(0.75, e.armor + 0.3);
+        w.emit({ t: 'bossAbility', kind: 'ozhar', name: 'Sunscald', x: e.x, y: e.y, r: 50 });
+      }
+      break;
+    case 'hollowstar':
+      if ((e.abilT -= dt) <= 0) {
+        e.abilT = 14 * cd;
+        if (!startWind(w, e, WindAbil.Eclipse)) e.abilT = 0.5;
+      }
+      if ((e.abil2T -= dt) <= 0) {
+        e.abil2T = 10 * cd;
+        for (let i = 0; i < 4; i++) spawnEnemy(w, 'harpy', e.wave, { from: e, offset: 4 + i * 8 });
+        w.emit({ t: 'bossAbility', kind: 'hollowstar', name: 'Starfall Host', x: e.x, y: e.y, r: 40 });
+      }
+      if (!e.bossFlag && e.hp < e.maxHp * 0.5) {
+        e.bossFlag = true;
+        e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.15);
+        e.shield = Math.max(e.shield, e.maxHp * 0.15);
+        e.castT = Math.max(e.castT, 1.2);
+        w.emit({ t: 'bossAbility', kind: 'hollowstar', name: 'Collapse', x: e.x, y: e.y, r: 80 });
+        w.emit({ t: 'shake', amount: 10 });
+      }
+      break;
     case 'mirrorwisp':
       tickMirror(e, dt);
       break;
@@ -266,7 +354,13 @@ function moveEnemy(w: World, e: Enemy, dt: number): void {
     }
     e.blockedBy = null;
   }
-  const v = e.baseSpeed * speedFactor(e) * dt;
+  let v = e.baseSpeed * speedFactor(e) * dt;
+  if (!e.flying) {
+    // Ice: walkers slide along faster.
+    const itx = Math.min(COLS - 1, Math.max(0, Math.floor(e.x / TILE)));
+    const ity = Math.min(ROWS - 1, Math.max(0, Math.floor(e.y / TILE)));
+    if (w.grid.kind(itx, ity) === 'ice') v *= ICE_SPEED;
+  }
   if (v > 0) e.anim += dt * (e.baseSpeed / TILE) * speedFactor(e);
   const ox = e.x;
   switch (e.move) {

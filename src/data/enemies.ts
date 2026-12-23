@@ -122,6 +122,56 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     desc: 'A hunched lamplighter of the Veil whose pole-lantern hurries the host along the dark roads.',
     counters: 'Focus it with Strongest targeting or Arcane beams, or slow and stun the Wraiths its light strips of Phase.',
   }),
+  // ---------------- Campaign II: The Starfall Reaches ----------------
+  frosttroll: d({
+    kind: 'frosttroll', name: 'Frost Troll', hp: 230, speed: 0.75, armor: 0.15, magicResist: 0.1, bounty: 17, lives: 2,
+    flying: false, boss: false, tags: ['beast'], threat: 7, spacing: 1.5, meleeDps: 24, scale: 2.4, radius: 10, summonOnly: false,
+    ability: 'Regrowth: after 2s without taking damage, regenerates 6% of its max HP per second.',
+    desc: 'Hulking, moss-and-rime brutes whose wounds knit shut the moment you look away.',
+    counters: 'Keep it under constant fire. Poison and burn count as damage, so they stop the regrowth.',
+  }),
+  burrower: d({
+    kind: 'burrower', name: 'Sand Burrower', hp: 95, speed: 1.1, armor: 0.1, magicResist: 0, bounty: 11, lives: 1,
+    flying: false, boss: false, tags: ['beast'], threat: 4, spacing: 0.8, meleeDps: 10, scale: 2, radius: 8, summonOnly: false,
+    ability: 'Burrow: every 6s dives underground for 2s. Burrowed, it cannot be hit and moves 60% faster.',
+    desc: 'Eyeless dune-worms in chitin hoods that swim through sand like water.',
+    counters: 'Slows and chill stick while it is underground. Mortars and splash catch it when it surfaces.',
+  }),
+  harpy: d({
+    kind: 'harpy', name: 'Storm Harpy', hp: 60, speed: 1.75, armor: 0, magicResist: 0.1, bounty: 8, lives: 1,
+    flying: true, boss: false, tags: ['beast'], threat: 3, spacing: 0.5, meleeDps: 0, scale: 2, radius: 7, summonOnly: false,
+    ability: 'Tailwind: flies in flocks and cannot be slowed, frozen or stunned.',
+    desc: 'Shrieking storm-birds with the faces of furious old crones.',
+    counters: 'Raw air damage: Watchtowers, Ballistas, Stormcaller chains. Frost does nothing to them.',
+  }),
+  beetle: d({
+    kind: 'beetle', name: 'Bastion Beetle', hp: 140, speed: 0.8, armor: 0.25, magicResist: 0.25, bounty: 15, lives: 2,
+    flying: false, boss: false, tags: ['beast', 'construct'], threat: 6, spacing: 1.3, meleeDps: 18, scale: 2.2, radius: 9, summonOnly: false,
+    ability: 'Carapace: 3 shell plates each block one hit completely. A lost plate regrows every 4s.',
+    desc: 'Crystal-backed beetles whose plates shatter one blow at a time.',
+    counters: 'Fast hits strip the plates: Watchtowers, chain lightning, Ballista bolts. Poison and burn ignore plates.',
+  }),
+  rimeclaw: d({
+    kind: 'rimeclaw', name: 'Rimeclaw the Hoarfrost Colossus', hp: 1500, speed: 0.45, armor: 0.3, magicResist: 0.2, bounty: 450, lives: 15,
+    flying: false, boss: true, tags: ['beast'], threat: 65, spacing: 2, meleeDps: 130, scale: 3.2, radius: 18, summonOnly: false,
+    ability: 'Frost Breath (freezes towers within 3.5 tiles for 2.5s every 12s), Glacial Plating (shield worth 18% max HP every 11s), Avalanche (2 Frost Trolls every 14s).',
+    desc: 'A walking glacier with a troll\'s grin, woken by the falling stars.',
+    counters: 'Spread your towers so one breath cannot freeze them all. Paladin Bastion grants immunity. Stormcaller Thunderclap shatters the plating.',
+  }),
+  ozhar: d({
+    kind: 'ozhar', name: 'Ozhar the Dune Tyrant', hp: 1800, speed: 0.5, armor: 0.35, magicResist: 0.25, bounty: 550, lives: 20,
+    flying: false, boss: true, tags: ['beast'], threat: 75, spacing: 2, meleeDps: 150, scale: 3.4, radius: 18, summonOnly: false,
+    ability: 'Sandsink (burrows for 3s every 13s: untouchable and fast), Brood Call (3 Sand Burrowers every 9s), Sunscald below 40% HP (+30% armor).',
+    desc: 'The great sand-wyrm that swallowed the Sun Temple whole.',
+    counters: 'Slow it before it dives so it surfaces inside your killzone. Burst it while it is above ground.',
+  }),
+  hollowstar: d({
+    kind: 'hollowstar', name: 'The Hollow Star', hp: 2600, speed: 0.42, armor: 0.3, magicResist: 0.35, bounty: 1000, lives: 99,
+    flying: false, boss: true, tags: ['dark', 'construct'], threat: 110, spacing: 2, meleeDps: 180, scale: 3.6, radius: 20, summonOnly: false,
+    ability: 'Eclipse (silences towers within 4.5 tiles for 3s), Starfall Host (4 Storm Harpies every 10s), Collapse at 50% HP (heals 15% once and gains a shield).',
+    desc: 'A dead star wearing a crown of its own cinders. It eats light, and the Astral Crown is the brightest light left.',
+    counters: 'Everything. Bring air defense for the harpies, spread out against Eclipse, and save your champion abilities for after Collapse.',
+  }),
 };
 
 export const SPAWNABLE_KINDS: readonly EnemyKind[] = (Object.keys(ENEMIES) as EnemyKind[]).filter(

@@ -39,4 +39,18 @@ export const KEEPER_NOTES: Readonly<Record<EnemyKind, string>> = {
     'Mirror Wisp: strike it with steel and it turns to steel; strike it with spells and it turns to spell. Rather like arguing with my sister. The answer, in both cases, is to change the subject quickly and from a different direction.',
   lanternbearer:
     'Lantern Bearer: lights the way for the host, and hurries them along it. I admit a certain professional sympathy, having spent my life lighting candles for people who then walked faster to get away from my sermons.',
+  frosttroll:
+    'Frost Troll: wounded one moment, whole the next, so long as you stop to admire your work. The lesson is the one my old abbot taught about weeding: do not stop.',
+  burrower:
+    'Sand Burrower: it goes under the dune and comes up somewhere worse. I have seen it surface beneath a mortar crew. The crew, to their credit, landed on their feet. Some distance away.',
+  harpy:
+    'Storm Harpy: frost slides off them like gossip off a bishop. They shriek, they dive, they steal hats. Arrows are the only argument they respect.',
+  beetle:
+    'Bastion Beetle: three plates, three blows, and only then a beetle. Patience is a virtue here, but speed is a better one.',
+  rimeclaw:
+    'Rimeclaw: I once mistook a glacier for a quiet hill and sat down to write. The hill stood up. I have not finished that page.',
+  ozhar:
+    'Ozhar: the desert priests say it swallowed their sun-temple and is still digesting the bells. On still nights you can hear them ringing under the sand.',
+  hollowstar:
+    'The Hollow Star: a star that died and forgot to stop being hungry. It wants the Crown because the Crown is the last warm thing in the sky. So, I suppose, do we.',
 };

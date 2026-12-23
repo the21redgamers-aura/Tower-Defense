@@ -23,11 +23,12 @@ export interface WavePlan {
   mutators: MutatorId[];
 }
 
-const SIEGE: ReadonlySet<EnemyKind> = new Set<EnemyKind>(['orc', 'golem', 'ogre', 'necromancer', 'arachna', 'malakor', 'dreadlord']);
+const SIEGE: ReadonlySet<EnemyKind> = new Set<EnemyKind>(['orc', 'golem', 'ogre', 'necromancer', 'arachna', 'malakor', 'dreadlord', 'frosttroll', 'beetle', 'rimeclaw', 'ozhar', 'hollowstar']);
 const DEFAULT_INTRO: Partial<Record<EnemyKind, number>> = {
   goblin: 1, dreadhound: 3, orc: 6, wraith: 8, gargoyle: 10, cultist: 12, shaman: 13, necromancer: 14, golem: 16, ogre: 18, mirrorwisp: 15, lanternbearer: 17,
 };
 const BOSS_ROTATION: readonly BossKind[] = ['arachna', 'malakor', 'dreadlord'];
+const BOSS_ROTATION_II: readonly BossKind[] = ['rimeclaw', 'ozhar', 'hollowstar'];
 export const MAX_ENEMIES_PER_WAVE = 260;
 
 export function introWave(map: MapDef, diff: Difficulty, kind: EnemyKind, endless: boolean): number {
@@ -81,7 +82,8 @@ export function composeWave(map: MapDef, diff: Difficulty, n: number, endless: b
   const favored = new Set<EnemyKind>(mut.flatMap((m) => [...m.favored]));
 
   let boss: BossKind | null = map.bosses[n] ?? null;
-  if (endless && !boss && n % 10 === 0) boss = BOSS_ROTATION[(n / 10 - 1) % BOSS_ROTATION.length] as BossKind;
+  const rotation = map.campaign === 1 ? BOSS_ROTATION_II : BOSS_ROTATION;
+  if (endless && !boss && n % 10 === 0) boss = rotation[(n / 10 - 1) % rotation.length] as BossKind;
   const bossRush = mutators.includes('bossRush');
 
   let budget = waveBudget(n, diff, map);
@@ -104,7 +106,7 @@ export function composeWave(map: MapDef, diff: Difficulty, n: number, endless: b
     groups.push({ kind: boss, count: 1, interval: 1, spawn: nextSpawn(boss), delay: 4, elite: false, hpMult: bossHp });
   }
   if (bossRush) {
-    const extra = BOSS_ROTATION[n % BOSS_ROTATION.length] as BossKind;
+    const extra = rotation[n % rotation.length] as BossKind;
     groups.push({ kind: extra, count: 1, interval: 1, spawn: nextSpawn(extra), delay: 6, elite: false, hpMult: 0.6 });
   }
 

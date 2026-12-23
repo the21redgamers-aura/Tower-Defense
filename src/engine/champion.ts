@@ -1,3 +1,4 @@
+import { fireBolt } from './towers';
 import type { AbilityDef } from '../types';
 import { spawnBlocker } from './blockers';
 import { dealDamage } from './combat';
@@ -90,6 +91,12 @@ export function useAbility(w: World, slot: 0 | 1): boolean {
     }
     case 'overdrive':
       c.overdriveT = 8;
+      break;
+    case 'windlass':
+      c.overdriveT = 7;
+      break;
+    case 'skewerVolley':
+      for (let i = 0; i < 10; i++) fireBolt(w, t, (i / 10) * Math.PI * 2, 13 * 32, dmg * 5, false);
       break;
     case 'absoluteZero':
       for (const e of alive) {

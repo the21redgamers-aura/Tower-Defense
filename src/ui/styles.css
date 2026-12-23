@@ -463,3 +463,11 @@ img.silhouette { filter: brightness(0) drop-shadow(0 0 1px #a89c8699); opacity: 
 .side .upg .nm { font-size: 13.5px; }
 .insp-foot { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
 .insp-foot button { padding: 6px 10px; }
+
+/* campaign tabs on the world map */
+.camp-tabs { display: flex; gap: 6px; margin-left: 10px; }
+.camp-tab { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: 14px; }
+.camp-tab.active { border-color: var(--gold); color: var(--gold); box-shadow: 0 0 10px #e6c16940, inset 0 0 0 1px #e6c16960; }
+.camp-tab.locked { opacity: 0.6; }
+.camp-tab .camp-prog { font-size: 11px; opacity: 0.75; background: #0008; border-radius: 99px; padding: 1px 6px; }
+@media (max-width: 900px) { .camp-tab { padding: 4px 8px; font-size: 12px; } .camp-tab .camp-prog { display: none; } }

@@ -57,7 +57,7 @@ describe('headless campaign', () => {
   // A scripted bot (greedy placement, focuses upgrades on its best towers, no deliberate lane
   // coverage) must beat the early maps and hold out on the rest. Floors sit a little below what
   // it currently achieves, so this flags balance regressions and sim crashes, not tuning noise.
-  const MIN_CLEARED = [12, 15, 18, 14, 14, 9];
+  const MIN_CLEARED = [12, 15, 18, 14, 14, 9, 16, 18, 20, 9, 10, 9];
   it.each(MAPS.map((m) => [m.id, m.name] as const))('map %i (%s) plays to completion on Apprentice', (id) => {
     botConfig.style = 'focus';
     const w = runMatch(id, 'apprentice');

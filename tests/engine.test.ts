@@ -18,7 +18,7 @@ const target = (o: Partial<MitigationTarget> = {}): MitigationTarget => ({ armor
 
 describe('maps', () => {
   it('every map has 13 rows of 22 tiles and a valid keep', () => {
-    expect(MAPS).toHaveLength(6);
+    expect(MAPS).toHaveLength(12);
     for (const m of MAPS) {
       expect(m.tiles).toHaveLength(ROWS);
       for (const row of m.tiles) expect(row).toHaveLength(COLS);

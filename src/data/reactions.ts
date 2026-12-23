@@ -74,7 +74,7 @@ export const REACTION_IDS = Object.keys(REACTIONS) as ReactionId[];
 
 const TOWER_NAMES: Record<TowerKind, string> = {
   watchtower: 'Watchtower', mortar: 'Mortar', frostweaver: 'Frostweaver', arcane: 'Arcane', thornward: 'Thornward',
-  stormcaller: 'Stormcaller', alchemist: 'Alchemist', paladin: 'Paladin',
+  stormcaller: 'Stormcaller', alchemist: 'Alchemist', paladin: 'Paladin', ballista: 'Ballista',
 };
 
 export function shortTowerName(k: TowerKind): string {

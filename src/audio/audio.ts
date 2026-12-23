@@ -41,13 +41,15 @@ const LIMITS: Partial<Record<SfxName, Limit>> = {
 /** Which death cue each enemy family uses. Anything unlisted uses the default squeal. */
 const DEATH_SOUND: Partial<Record<EnemyKind, SfxName>> = {
   skeleton: 'deathUndead', wraith: 'deathUndead', necromancer: 'deathUndead', gargoyle: 'deathUndead',
-  ogre: 'deathLarge', golem: 'deathLarge', orc: 'deathLarge', lanternbearer: 'deathLarge',
+  ogre: 'deathLarge', golem: 'deathLarge', orc: 'deathLarge', lanternbearer: 'deathLarge', frosttroll: 'deathLarge', beetle: 'deathLarge',
 };
 
-const BOSS_SOUND: Record<BossKind, SfxName> = { arachna: 'bossSpider', malakor: 'bossLich', dreadlord: 'bossDemon' };
+const BOSS_SOUND: Record<BossKind, SfxName> = {
+  arachna: 'bossSpider', malakor: 'bossLich', dreadlord: 'bossDemon', rimeclaw: 'bossLich', ozhar: 'bossSpider', hollowstar: 'bossDemon',
+};
 
 const FIRE_SOUND: Record<TowerKind, SfxName> = {
-  watchtower: 'bow', mortar: 'boom', frostweaver: 'frost', arcane: 'beam', thornward: 'thorn', stormcaller: 'zap', alchemist: 'flask', paladin: 'holy',
+  watchtower: 'bow', mortar: 'boom', frostweaver: 'frost', arcane: 'beam', thornward: 'thorn', stormcaller: 'zap', alchemist: 'flask', paladin: 'holy', ballista: 'boom',
 };
 
 const CHORDS: Record<Biome, number[][]> = {
@@ -57,6 +59,11 @@ const CHORDS: Record<Biome, number[][]> = {
   abbey: [[220, 277.2, 329.6], [196, 246.9, 293.7], [174.6, 220, 261.6], [164.8, 207.7, 246.9]],
   mire: [[220, 261.6, 329.6], [164.8, 196, 246.9], [174.6, 207.7, 261.6], [164.8, 196, 246.9]],
   citadel: [[146.8, 174.6, 220], [196, 233.1, 293.7], [138.6, 164.8, 207.7], [146.8, 174.6, 220]],
+  // Campaign II: cold open fifths in the snow, a Phrygian lilt in the sand, glassy sus chords underground, wide and bright in the sky
+  tundra: [[293.7, 440, 587.3], [261.6, 392, 523.3], [246.9, 370, 493.9], [220, 329.6, 440]],
+  dunes: [[220, 233.1, 329.6], [196, 233.1, 293.7], [174.6, 220, 261.6], [164.8, 207.7, 246.9]],
+  crystal: [[261.6, 349.2, 392], [246.9, 329.6, 370], [220, 293.7, 329.6], [233.1, 311.1, 349.2]],
+  skyreach: [[349.2, 440, 523.3], [392, 493.9, 587.3], [329.6, 415.3, 493.9], [293.7, 370, 440]],
 };
 
 export interface AudioSettings {
@@ -415,7 +422,13 @@ export class AudioEngine {
       case 'waveStart': this.play('horn'); break;
       case 'waveClear': this.play('waveClear'); break;
       case 'bossSpawn': this.play(BOSS_SOUND[ev.kind]); break;
-      case 'bossAbility': if (ev.name === 'Abyssal Roar') this.play('roar'); break;
+      case 'bossAbility':
+        if (ev.name === 'Abyssal Roar' || ev.name === 'Eclipse') this.play('roar');
+        else if (ev.name === 'Frost Breath') this.play('freeze', { rate: 0.7 });
+        else if (ev.name === 'Collapse') this.play('bossDeath', { vol: 0.7, rate: 1.4 });
+        break;
+      case 'burrow': this.play('thorn', { rate: ev.big ? 0.5 : 0.75, vol: ev.big ? 0.9 : 0.35 }); break;
+      case 'plateBreak': this.play('hit', { rate: 1.6, vol: 0.5 }); break;
       case 'freeze': this.play('freeze'); break;
       case 'ward': this.play('holy'); break;
       case 'build': this.play('build'); break;

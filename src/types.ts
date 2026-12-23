@@ -8,7 +8,7 @@ export type Difficulty = 'apprentice' | 'veteran' | 'archmage';
 export const DIFFICULTIES: readonly Difficulty[] = ['apprentice', 'veteran', 'archmage'];
 
 export type MapMode = 'road' | 'open' | 'hybrid';
-export type Biome = 'meadow' | 'forest' | 'volcanic' | 'abbey' | 'mire' | 'citadel';
+export type Biome = 'meadow' | 'forest' | 'volcanic' | 'abbey' | 'mire' | 'citadel' | 'tundra' | 'dunes' | 'crystal' | 'skyreach';
 
 export type EnemyKind =
   | 'goblin'
@@ -27,11 +27,18 @@ export type EnemyKind =
   | 'malakor'
   | 'dreadlord'
   | 'mirrorwisp'
-  | 'lanternbearer';
-export type BossKind = 'arachna' | 'malakor' | 'dreadlord';
+  | 'lanternbearer'
+  | 'frosttroll'
+  | 'burrower'
+  | 'harpy'
+  | 'beetle'
+  | 'rimeclaw'
+  | 'ozhar'
+  | 'hollowstar';
+export type BossKind = 'arachna' | 'malakor' | 'dreadlord' | 'rimeclaw' | 'ozhar' | 'hollowstar';
 export type EnemyTag = 'undead' | 'dark' | 'beast' | 'construct' | 'humanoid';
 
-export type LinearTowerKind = 'watchtower' | 'mortar' | 'frostweaver' | 'arcane';
+export type LinearTowerKind = 'watchtower' | 'mortar' | 'frostweaver' | 'arcane' | 'ballista';
 export type DualTowerKind = 'thornward' | 'stormcaller' | 'alchemist' | 'paladin';
 export type TowerKind = LinearTowerKind | DualTowerKind;
 export const TOWER_KINDS: readonly TowerKind[] = [
@@ -43,10 +50,11 @@ export const TOWER_KINDS: readonly TowerKind[] = [
   'stormcaller',
   'alchemist',
   'paladin',
+  'ballista',
 ];
 export const ADVANCED_TOWERS: readonly DualTowerKind[] = ['thornward', 'stormcaller', 'alchemist', 'paladin'];
 
-export type AttackKind = 'arrow' | 'shell' | 'pulse' | 'beam' | 'chain' | 'thorn' | 'flask' | 'holy';
+export type AttackKind = 'arrow' | 'shell' | 'pulse' | 'beam' | 'chain' | 'thorn' | 'flask' | 'holy' | 'bolt';
 
 export type StatusKind = 'poison' | 'burn' | 'chill' | 'freeze' | 'shred' | 'stun' | 'vuln' | 'phase' | 'shield';
 
@@ -66,7 +74,9 @@ export type AbilityId =
   | 'philosophersNova'
   | 'elixirRush'
   | 'divineJudgment'
-  | 'sanctuaryShield';
+  | 'sanctuaryShield'
+  | 'skewerVolley'
+  | 'windlass';
 
 export type MutatorId = 'swarmSurge' | 'armoredVanguard' | 'shadowRush' | 'aerialRaid' | 'bossRush';
 
@@ -121,6 +131,8 @@ export interface TowerStats {
   starfall: number;
   quakeStun: number;
   clusterBomblets: number;
+  /** Damage multiplier against flyers (Skyhook Ballista). */
+  airMult: number;
 }
 
 export interface TierInfo {
@@ -205,6 +217,8 @@ export interface MapDef {
   mode: MapMode;
   biome: Biome;
   badge: 'Easy' | 'Easy/Med' | 'Medium' | 'Hard' | 'Brutal';
+  /** Index into CAMPAIGNS. */
+  campaign: number;
   waves: number;
   startGold: number;
   /** 13 rows of 22 chars. */

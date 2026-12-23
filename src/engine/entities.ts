@@ -78,6 +78,13 @@ export class Enemy {
   windAbil = 0;
   windR = 0;
   phaseIdx = 0;
+  // Campaign II: third ability timer, a one-shot boss flag, troll regrowth, burrowing, beetle plates.
+  abil3T = 0;
+  bossFlag = false;
+  sinceHit = 0;
+  burrowT = 0;
+  plates = 0;
+  plateT = 0;
 
   reset(def: EnemyDef): void {
     this.def = def;
@@ -107,6 +114,9 @@ export class Enemy {
     this.blockedBy = null;
     this.mirror = this.mirrorT = this.lanternT = 0;
     this.windT = this.windAbil = this.windR = this.phaseIdx = 0;
+    this.abil3T = 0;
+    this.bossFlag = false;
+    this.sinceHit = this.burrowT = this.plates = this.plateT = 0;
     this.anim = 0;
     this.pathDist = 0;
     this.lateral = 0;
@@ -146,6 +156,8 @@ export class Tower {
   x: number;
   y: number;
   highGround = false;
+  /** Built on a ley crystal: +20% damage. */
+  ley = false;
   tier = 1;
   pathA = 0;
   pathB = 0;

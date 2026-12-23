@@ -1,8 +1,8 @@
-import { MAPS } from '../data/maps';
 import { drawSprite, fbm, glowBlob, hash2, lighten, mix, rgb, seeded } from '../render/paint';
 import { sprites } from '../render/sprites';
 import { BIOMES, drawTree } from '../render/tileset';
 import type { Biome } from '../types';
+import { CAMPAIGNS, campaignMaps } from '../data/campaigns';
 
 /** Painted twilight landscape behind the main menu: sky, ranges, forest and the Astral Keep. */
 export function paintMenuScene(canvas: HTMLCanvasElement): void {
@@ -135,10 +135,14 @@ export function paintMenuScene(canvas: HTMLCanvasElement): void {
 
 const REGION: Record<Biome, string> = {
   meadow: '#78a24e', forest: '#3a7040', volcanic: '#6a5446', abbey: '#7c9478', mire: '#5a6440', citadel: '#3e3150',
+  tundra: '#c8d4de', dunes: '#cfa968', crystal: '#56507a', skyreach: '#8ab0d0',
 };
 
 /** Painted continent of Eldoria for the campaign screen (704x416 logical, drawn at 2x). */
-export function paintWorldMap(canvas: HTMLCanvasElement, cleared: (id: number) => boolean): void {
+export function paintWorldMap(canvas: HTMLCanvasElement, cleared: (id: number) => boolean, campaign = 0): void {
+  const camp = CAMPAIGNS[campaign] ?? CAMPAIGNS[0];
+  const list = campaignMaps(campaign);
+  const second = campaign === 1;
   const LW = 704;
   const LH = 416;
   const K = 2;
@@ -146,7 +150,8 @@ export function paintWorldMap(canvas: HTMLCanvasElement, cleared: (id: number) =
   canvas.height = LH * K;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-  const nodes = MAPS.map((m) => ({ x: m.overworld[0] * LW, y: m.overworld[1] * LH, col: rgb(REGION[m.biome]), biome: m.biome }));
+  const nodes = list.map((m) => ({ id: m.id, x: m.overworld[0] * LW, y: m.overworld[1] * LH, col: rgb(REGION[m.biome]), biome: m.biome }));
+  const landSeed = second ? 29 : 11;
 
   // per-pixel base at logical resolution
   const base = document.createElement('canvas');
@@ -163,7 +168,7 @@ export function paintWorldMap(canvas: HTMLCanvasElement, cleared: (id: number) =
       let near = 0;
       for (const n of nodes) near = Math.max(near, 1 - Math.hypot(x - n.x, (y - n.y) * 1.2) / 230);
       const edge = Math.min(x, LW - x, y * 1.5, (LH - y) * 1.5) / 90;
-      const h = fbm(x / 120, y / 120, 5, 11) * 0.75 + near * 0.55 + Math.min(0, edge - 1) * 0.6 - 0.32;
+      const h = fbm(x / 120, y / 120, 5, landSeed) * 0.75 + near * 0.55 + Math.min(0, edge - 1) * 0.6 - 0.32;
       height[y * LW + x] = h;
     }
   let p = 0;
@@ -239,7 +244,20 @@ export function paintWorldMap(canvas: HTMLCanvasElement, cleared: (id: number) =
     if (h < 0.24) continue;
     const b = nearestBiome(x, y);
     const pal = BIOMES[b];
-    if (b === 'volcanic' || (h > 0.62 && rnd() < 0.6)) {
+    if (b === 'tundra') {
+      const r2 = seeded(i);
+      if (rnd() < 0.45) decos.push({ y, f: () => mountain(ctx, x, y, 9 + rnd() * 11, '#9aa6b4', false) });
+      else decos.push({ y, f: () => drawTree(ctx, 'snowpine', pal, x, y, 0.3 + rnd() * 0.1, r2) });
+    } else if (b === 'dunes') {
+      if (rnd() < 0.55) decos.push({ y, f: () => dune(ctx, x, y, 8 + rnd() * 10) });
+      else if (rnd() < 0.4) {
+        const r2 = seeded(i);
+        decos.push({ y, f: () => drawTree(ctx, 'cactus', pal, x, y, 0.35, r2) });
+      }
+    } else if (b === 'crystal' || b === 'skyreach') {
+      const r2 = seeded(i);
+      if (rnd() < 0.5) decos.push({ y, f: () => drawTree(ctx, b === 'crystal' ? 'crystal' : 'oak', pal, x, y, 0.4 + rnd() * 0.1, r2) });
+    } else if (b === 'volcanic' || (h > 0.62 && rnd() < 0.6)) {
       if (rnd() < 0.5) decos.push({ y, f: () => mountain(ctx, x, y, 10 + rnd() * 10, b === 'volcanic' ? '#7a665a' : '#8a8a84', b === 'volcanic' && rnd() < 0.3) });
     } else if (b === 'forest' || (b !== 'citadel' && rnd() < 0.35)) {
       const r2 = seeded(i);
@@ -252,13 +270,45 @@ export function paintWorldMap(canvas: HTMLCanvasElement, cleared: (id: number) =
   decos.sort((a, b) => a.y - b.y);
   for (const dd of decos) dd.f();
 
-  // the Shadow Veil spills from the northeast
+  // the threat spills from the northeast: the Shadow Veil, or the dark hole the Hollow Star leaves in the sky
   const veil = ctx.createRadialGradient(LW, 0, 10, LW, 0, 330);
-  veil.addColorStop(0, 'rgba(70,20,100,0.75)');
-  veil.addColorStop(0.6, 'rgba(70,20,100,0.25)');
-  veil.addColorStop(1, 'rgba(70,20,100,0)');
+  const vc = second ? '20,24,70' : '70,20,100';
+  veil.addColorStop(0, `rgba(${vc},0.8)`);
+  veil.addColorStop(0.6, `rgba(${vc},0.25)`);
+  veil.addColorStop(1, `rgba(${vc},0)`);
   ctx.fillStyle = veil;
   ctx.fillRect(0, 0, LW, LH);
+  if (second) {
+    // falling stars streaking out of the dark corner, and an aurora over the north
+    const sr = seeded(91);
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 7; i++) {
+      const sx = LW - 40 - sr() * 300;
+      const sy = 10 + sr() * 150;
+      const g2 = ctx.createLinearGradient(sx, sy, sx + 34, sy - 20);
+      g2.addColorStop(0, 'rgba(255,240,200,0.9)');
+      g2.addColorStop(1, 'rgba(255,240,200,0)');
+      ctx.strokeStyle = g2;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx + 34, sy - 20);
+      ctx.stroke();
+      glowBlob(ctx, sx, sy, 3, '#fff2c0', 0.9);
+    }
+    for (let b2 = 0; b2 < 3; b2++) {
+      ctx.strokeStyle = `rgba(${b2 === 1 ? '140,120,255' : '90,255,190'},0.16)`;
+      ctx.lineWidth = 14 - b2 * 3;
+      ctx.beginPath();
+      for (let x = 0; x <= LW * 0.6; x += 8) {
+        const y = 22 + b2 * 9 + Math.sin(x / 40 + b2) * 8;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
 
   // campaign road
   for (let i = 0; i + 1 < nodes.length; i++) {
@@ -287,7 +337,7 @@ export function paintWorldMap(canvas: HTMLCanvasElement, cleared: (id: number) =
     ctx.strokeStyle = 'rgba(20,12,6,0.45)';
     ctx.lineWidth = 3.4;
     ctx.stroke();
-    ctx.strokeStyle = cleared(i) ? 'rgba(240,208,128,0.95)' : 'rgba(216,200,160,0.75)';
+    ctx.strokeStyle = cleared(a.id) ? 'rgba(240,208,128,0.95)' : 'rgba(216,200,160,0.75)';
     ctx.lineWidth = 1.4;
     ctx.setLineDash([4, 4]);
     ctx.stroke();
@@ -300,10 +350,10 @@ export function paintWorldMap(canvas: HTMLCanvasElement, cleared: (id: number) =
   ctx.fillStyle = 'rgba(255,240,200,0.85)';
   ctx.shadowColor = 'rgba(0,0,0,0.7)';
   ctx.shadowBlur = 4;
-  ctx.fillText('ELDORIA', 18, LH - 18);
+  ctx.fillText(camp.land, 18, LH - 18);
   ctx.textAlign = 'right';
   ctx.fillStyle = 'rgba(220,180,255,0.9)';
-  ctx.fillText('THE SHADOW VEIL', LW - 18, 26);
+  ctx.fillText(camp.threat, LW - 18, 26);
   ctx.shadowBlur = 0;
 
   // compass rose
@@ -344,6 +394,21 @@ function mountain(ctx: CanvasRenderingContext2D, x: number, y: number, s: number
   ctx.lineTo(x + s * 0.05, y - s * 1.05);
   ctx.closePath();
   ctx.fill();
+}
+
+function dune(ctx: CanvasRenderingContext2D, x: number, y: number, s: number): void {
+  ctx.fillStyle = 'rgba(120,80,30,0.28)';
+  ctx.beginPath();
+  ctx.moveTo(x - s * 1.4, y);
+  ctx.quadraticCurveTo(x - s * 0.2, y - s * 0.9, x + s * 1.2, y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,236,190,0.55)';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(x - s * 1.2, y - 0.5);
+  ctx.quadraticCurveTo(x - s * 0.3, y - s * 0.85, x + s * 0.4, y - s * 0.45);
+  ctx.stroke();
 }
 
 function compass(ctx: CanvasRenderingContext2D, x: number, y: number): void {

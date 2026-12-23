@@ -9,7 +9,7 @@ import { darken, ellipse, fbm, hash2, lighten, lumpy, makeCanvas, mix, rgb, rgba
  * (trees, rocks, grass, pebbles, fountains, portals) are painted on top.
  */
 
-export type TreeStyle = 'oak' | 'pine' | 'dead' | 'spike';
+export type TreeStyle = 'oak' | 'pine' | 'dead' | 'spike' | 'snowpine' | 'cactus' | 'crystal';
 
 export interface BiomePalette {
   grass: [string, string, string]; // mid, light, dark
@@ -32,6 +32,12 @@ export interface BiomePalette {
   darkness: number;
   /** Colour wash multiplied over the whole map (time of day / mood). */
   tint: string;
+  /** Ice sheets: [deep, light]. */
+  ice?: [string, string];
+  /** Water is open sky: sprinkle stars and drifting cloud wisps into it. */
+  skyWater?: boolean;
+  /** Ground is snow or sand: lighter grass blades, fewer of them. */
+  softGround?: boolean;
 }
 
 export const BIOMES: Readonly<Record<Biome, BiomePalette>> = {
@@ -71,13 +77,41 @@ export const BIOMES: Readonly<Record<Biome, BiomePalette>> = {
     bog: ['#2b2030', '#1a141c'], rock: '#3f384a', leaf: ['#2a2232', '#3a3046', '#55466a'], trunk: '#1a1622', tree: 'spike',
     flowers: ['#b070ff'], tuft: '#2a2430', ambient: '#ff9ac8', darkness: 0.3, tint: '#e6d8f0',
   },
+  tundra: {
+    grass: ['#dfe6ec', '#f6f9fc', '#b4c2d0'], high: ['#c4ccd6', '#9ea9b6'], road: ['#9a8e80', '#6c6258'], roadStyle: 'dirt',
+    causeway: ['#a9adb4', '#7c8088'], water: ['#1f5478', '#4f90b6'], shore: '#e8eef2', lava: '#ff7a1a', lavaCrust: '#3a2b25',
+    bog: ['#7a7e86', '#565a62'], rock: '#8c949e', leaf: ['#1f3d38', '#2c574a', '#eef4f8'], trunk: '#4a3a2c', tree: 'snowpine',
+    flowers: ['#bfe4ff', '#ffffff'], tuft: '#93a4b2', ambient: '#e0f0ff', darkness: 0.04, tint: '#f2f6ff',
+    ice: ['#8fc4e0', '#e4f4ff'], softGround: true,
+  },
+  dunes: {
+    grass: ['#d8b479', '#ecd29b', '#b38d55'], high: ['#c49a62', '#9a7646'], road: ['#a8825a', '#7e5e3c'], roadStyle: 'dirt',
+    causeway: ['#cdb892', '#9c8764'], water: ['#1a6a84', '#3cb2bf'], shore: '#efdcaa', lava: '#ff7a1a', lavaCrust: '#3a2b25',
+    bog: ['#9a7a50', '#6e5434'], rock: '#ad875c', leaf: ['#33652a', '#4f8a34', '#86ba4c'], trunk: '#7a5a34', tree: 'cactus',
+    flowers: ['#ff9a6a', '#ffd86a'], tuft: '#a3854a', ambient: '#fff0c0', darkness: 0, tint: '#fff6e4',
+    ice: ['#c8e0d8', '#f0fff8'], softGround: true,
+  },
+  crystal: {
+    grass: ['#3e3b56', '#4f4c6c', '#2a283e'], high: ['#5c5a7c', '#45435e'], road: ['#4a4660', '#343048'], roadStyle: 'cobble',
+    causeway: ['#5a5672', '#3c3850'], water: ['#123656', '#2a7aa6'], shore: '#4c5c74', lava: '#ff7a1a', lavaCrust: '#3a2b25',
+    bog: ['#2e2a40', '#1e1a2c'], rock: '#5e5a7e', leaf: ['#4a2a7a', '#8a5ad0', '#d6b8ff'], trunk: '#3a3050', tree: 'crystal',
+    flowers: ['#7ad8ff', '#d08aff', '#8affc8'], tuft: '#5c5a84', ambient: '#b0a0ff', darkness: 0.2, tint: '#e8e2ff',
+    ice: ['#7aa8d8', '#d8eaff'],
+  },
+  skyreach: {
+    grass: ['#7aa566', '#9ac27e', '#58864c'], high: ['#c2c6ce', '#9aa0aa'], road: ['#b8a888', '#8c7c60'], roadStyle: 'dirt',
+    causeway: ['#e0dccf', '#aea898'], water: ['#1b2458', '#4e66b8'], shore: '#f4f6ff', lava: '#ff7a1a', lavaCrust: '#3a2b25',
+    bog: ['#5a6a50', '#3a4834'], rock: '#9ea4b4', leaf: ['#2c583c', '#478856', '#8cc68a'], trunk: '#5a4632', tree: 'oak',
+    flowers: ['#ffffff', '#fff0a0', '#a8dcff'], tuft: '#558849', ambient: '#d0e0ff', darkness: 0.06, tint: '#eef0ff',
+    ice: ['#a8c8f0', '#f0f6ff'], skyWater: true,
+  },
 };
 
 // ---------------- material fields ----------------
 
-type Mat = 'road' | 'causeway' | 'water' | 'lava' | 'bog' | 'high';
-const MATS: Mat[] = ['road', 'causeway', 'water', 'lava', 'bog', 'high'];
-const BLUR: Record<Mat, number> = { road: 5, causeway: 3, water: 9, lava: 8, bog: 10, high: 3 };
+type Mat = 'road' | 'causeway' | 'water' | 'lava' | 'bog' | 'high' | 'ice';
+const MATS: Mat[] = ['road', 'causeway', 'water', 'lava', 'bog', 'high', 'ice'];
+const BLUR: Record<Mat, number> = { road: 5, causeway: 3, water: 9, lava: 8, bog: 10, high: 3, ice: 4 };
 
 function matOf(k: TileKind, m: Mat): boolean {
   switch (m) {
@@ -93,6 +127,8 @@ function matOf(k: TileKind, m: Mat): boolean {
       return k === 'bog';
     case 'high':
       return k === 'high';
+    case 'ice':
+      return k === 'ice';
   }
 }
 
@@ -175,6 +211,8 @@ function paintGround(ctx: Ctx, grid: Grid, pal: BiomePalette, K: number, seed: n
   const LC = rgb(pal.lavaCrust);
   const BG = pal.bog.map(rgb) as [RGB, RGB];
   const TI = rgb(pal.tint);
+  const IC = (pal.ice ?? ['#9ac8e0', '#e8f6ff']).map(rgb) as [RGB, RGB];
+  const sky = !!pal.skyWater;
   const cobble = pal.roadStyle === 'cobble';
 
   // Coarse noise lattice (every 2 world px) interpolated per pixel keeps the bake fast.
@@ -255,6 +293,12 @@ function paintGround(ctx: Ctx, grid: Grid, pal: BiomePalette, K: number, seed: n
           if (foam > 0) wc = lerp3(wc, [215, 232, 230], foam * 0.3);
           const ripple = Math.sin(wx * 0.3 + wy * 0.1 + detail * 7) * 0.5 + 0.5;
           wc = lerp3(wc, [235, 245, 255], ripple * ripple * ripple * 0.07 * depth);
+          if (sky) {
+            // open sky beneath the isles: soft cloud banks near the rim, stars further down
+            const cloud = sstep(0.45, 0.8, base * 0.6 + detail * 0.5) * (1 - depth * 0.7);
+            wc = lerp3(wc, [226, 232, 252], cloud * 0.55);
+            if (depth > 0.5 && hash2(px, py, seed + 31) > 0.9965) wc = [255, 252, 230];
+          }
           c = lerp3(c, wc, t);
         }
       }
@@ -280,6 +324,19 @@ function paintGround(ctx: Ctx, grid: Grid, pal: BiomePalette, K: number, seed: n
         if (heat > 0.6) lc = lerp3(lc, [255, 230, 140], (heat - 0.6) * 1.5);
         c = lerp3(c, lc, t);
         if (lv > 0.1 && t < 0.5) c = lerp3(c, [LV[0] * 0.6, LV[1] * 0.3, LV[2] * 0.2], 0.25 * sstep(0.1, 0.3, lv)); // scorched rim
+      }
+
+      // ice sheets: glassy blue-white with crack lines and a cold sheen
+      const ic = organic(sample(fields.ice, sx, sy));
+      if (ic > 0.2) {
+        const t = sstep(0.38, 0.55, ic);
+        let icc = lerp3(IC[0], IC[1], sstep(0.3, 0.8, detail * 0.7 + base * 0.3));
+        const crack = 1 - Math.min(1, Math.abs(fbm(wx / 9, wy / 9, 2, seed + 77) - 0.5) * 30);
+        icc = lerp3(icc, [IC[0][0] * 0.7, IC[0][1] * 0.75, IC[0][2] * 0.85], crack * 0.7);
+        const sheen = Math.max(0, Math.sin((wx - wy) * 0.09 + detail * 2));
+        icc = lerp3(icc, [255, 255, 255], sheen * sheen * sheen * 0.35);
+        c = lerp3(c, icc, t);
+        if (t > 0 && t < 1) c = lerp3(c, [255, 255, 255], (1 - Math.abs(t - 0.5) * 2) * 0.25);
       }
 
       // roads: worn dirt or cobbles with darker ruts at the edges
@@ -325,8 +382,195 @@ function paintGround(ctx: Ctx, grid: Grid, pal: BiomePalette, K: number, seed: n
 
 // ---------------- vector details ----------------
 
+/** Ley crystal: a rune ring set in the ground with small violet crystals at its rim. Towers built here hit 20% harder. */
+function drawLey(ctx: Ctx, x: number, y: number): void {
+  const cx = x + TILE / 2;
+  const cy = y + TILE / 2 + 2;
+  ctx.save();
+  ctx.fillStyle = 'rgba(30,14,50,0.45)';
+  ellipse(ctx, cx, cy, 13, 8);
+  ctx.fill();
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 14);
+  g.addColorStop(0, 'rgba(200,140,255,0.55)');
+  g.addColorStop(1, 'rgba(120,60,220,0)');
+  ctx.fillStyle = g;
+  ellipse(ctx, cx, cy, 14, 9);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(220,180,255,0.85)';
+  ctx.lineWidth = 0.9;
+  ellipse(ctx, cx, cy, 11, 6.5);
+  ctx.stroke();
+  ctx.lineWidth = 0.6;
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const rx = cx + Math.cos(a) * 8.5;
+    const ry = cy + Math.sin(a) * 5;
+    ctx.beginPath();
+    ctx.moveTo(rx - 1, ry - 1);
+    ctx.lineTo(rx + 1, ry + 1);
+    ctx.moveTo(rx + 1, ry - 1);
+    ctx.lineTo(rx - 1, ry + 1);
+    ctx.stroke();
+  }
+  ctx.restore();
+  // rim crystals
+  for (const [ox, oy, h] of [[-11, 1, 7], [10, 2, 6], [-6, -5, 5], [7, -5, 5.5]] as const) {
+    const bx = cx + ox;
+    const by = cy + oy;
+    ctx.fillStyle = '#b48aff';
+    ctx.beginPath();
+    ctx.moveTo(bx - 1.8, by);
+    ctx.lineTo(bx - 0.4, by - h);
+    ctx.lineTo(bx, by + 0.4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#5a2e9a';
+    ctx.beginPath();
+    ctx.moveTo(bx + 1.8, by);
+    ctx.lineTo(bx - 0.4, by - h);
+    ctx.lineTo(bx, by + 0.4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,240,255,0.9)';
+    ctx.fillRect(bx - 0.9, by - h * 0.7, 0.6, h * 0.4);
+  }
+}
+
 export function drawTree(ctx: Ctx, style: TreeStyle, pal: Pick<BiomePalette, 'leaf' | 'trunk'>, x: number, y: number, s: number, rnd: () => number): void {
   const [dark, mid, light] = pal.leaf;
+  if (style === 'snowpine') {
+    // a dark pine with heavy snow resting on each tier
+    softShadow(ctx, x + 6 * s, y + 1, 13 * s, 5 * s, 0.32);
+    ctx.fillStyle = pal.trunk;
+    ctx.fillRect(x - 1.6 * s, y - 7 * s, 3.2 * s, 8 * s);
+    for (let i = 0; i < 4; i++) {
+      const ty = y - 6 * s - i * 7 * s;
+      const w = (13 - i * 2.6) * s;
+      const h = 13 * s;
+      const g = ctx.createLinearGradient(x - w, 0, x + w, 0);
+      g.addColorStop(0, mid);
+      g.addColorStop(1, dark);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(x, ty - h);
+      ctx.quadraticCurveTo(x - w * 0.4, ty - h * 0.4, x - w, ty);
+      ctx.quadraticCurveTo(x, ty + 3 * s, x + w, ty);
+      ctx.quadraticCurveTo(x + w * 0.4, ty - h * 0.4, x, ty - h);
+      ctx.fill();
+      // snow cap: a lumpy white band on the upper slope of the tier
+      ctx.fillStyle = light;
+      ctx.beginPath();
+      ctx.moveTo(x, ty - h);
+      ctx.quadraticCurveTo(x - w * 0.35, ty - h * 0.45, x - w * 0.85, ty - 1.5 * s);
+      for (let k = 0; k <= 4; k++) {
+        const kx = x - w * 0.85 + (k / 4) * w * 1.5;
+        ctx.quadraticCurveTo(kx - w * 0.1, ty - 3.6 * s - rnd() * 1.6 * s, kx + w * 0.08, ty - 2.2 * s - (k % 2) * 1.4 * s);
+      }
+      ctx.quadraticCurveTo(x + w * 0.4, ty - h * 0.5, x, ty - h);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(150,180,210,0.45)';
+      ctx.beginPath();
+      ctx.ellipse(x + w * 0.35, ty - 3 * s, w * 0.35, 1.2 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    return;
+  }
+  if (style === 'cactus') {
+    softShadow(ctx, x + 5 * s, y + 1, 9 * s, 3.5 * s, 0.4);
+    const arm = (ax: number, ay: number, dir: number, len: number): void => {
+      ctx.lineWidth = 4.2 * s;
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(ax + dir * 5 * s, ay);
+      ctx.quadraticCurveTo(ax + dir * 6.5 * s, ay, ax + dir * 6.5 * s, ay - 2 * s);
+      ctx.lineTo(ax + dir * 6.5 * s, ay - len);
+      ctx.stroke();
+    };
+    const h = (16 + rnd() * 8) * s;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = darken(mid, 0.25);
+    ctx.lineWidth = 6.4 * s;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x, y - h);
+    ctx.stroke();
+    arm(x, y - h * 0.45, -1, 7 * s);
+    if (rnd() < 0.7) arm(x, y - h * 0.62, 1, 5 * s);
+    ctx.strokeStyle = mid;
+    ctx.lineWidth = 5.2 * s;
+    ctx.beginPath();
+    ctx.moveTo(x - 0.3 * s, y);
+    ctx.lineTo(x - 0.3 * s, y - h);
+    ctx.stroke();
+    // ribs and a lit edge
+    ctx.strokeStyle = rgba(light, 0.75);
+    ctx.lineWidth = 0.9 * s;
+    ctx.beginPath();
+    ctx.moveTo(x - 1.6 * s, y - 1);
+    ctx.lineTo(x - 1.6 * s, y - h + 1);
+    ctx.stroke();
+    ctx.strokeStyle = rgba(dark, 0.6);
+    ctx.beginPath();
+    ctx.moveTo(x + 0.8 * s, y - 1);
+    ctx.lineTo(x + 0.8 * s, y - h + 1);
+    ctx.stroke();
+    if (rnd() < 0.5) {
+      ctx.fillStyle = rnd() < 0.5 ? '#ff8aa8' : '#ffd86a';
+      ctx.beginPath();
+      ctx.arc(x, y - h - 1.5 * s, 1.8 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    return;
+  }
+  if (style === 'crystal') {
+    // a cluster of faceted ley crystals, lit from the upper left and glowing at the core
+    softShadow(ctx, x + 5 * s, y + 1, 11 * s, 4 * s, 0.4);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const halo = ctx.createRadialGradient(x, y - 10 * s, 0, x, y - 10 * s, 16 * s);
+    halo.addColorStop(0, rgba(mid, 0.35));
+    halo.addColorStop(1, rgba(mid, 0));
+    ctx.fillStyle = halo;
+    ctx.fillRect(x - 16 * s, y - 26 * s, 32 * s, 32 * s);
+    ctx.restore();
+    const n = 3 + Math.floor(rnd() * 3);
+    const spires: { ox: number; h: number; w: number; lean: number }[] = [];
+    for (let i = 0; i < n; i++) spires.push({ ox: (rnd() - 0.5) * 12 * s, h: (9 + rnd() * 17) * s, w: (2.4 + rnd() * 2.4) * s, lean: (rnd() - 0.5) * 7 * s });
+    spires.sort((a, b) => b.h - a.h);
+    for (const sp of spires) {
+      const bx = x + sp.ox;
+      const tx = bx + sp.lean;
+      const ty = y - sp.h;
+      ctx.fillStyle = mid;
+      ctx.beginPath();
+      ctx.moveTo(bx - sp.w, y);
+      ctx.lineTo(tx - sp.w * 0.6, ty + sp.w * 1.4);
+      ctx.lineTo(tx, ty);
+      ctx.lineTo(bx, y + 0.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = dark;
+      ctx.beginPath();
+      ctx.moveTo(bx + sp.w, y);
+      ctx.lineTo(tx + sp.w * 0.6, ty + sp.w * 1.4);
+      ctx.lineTo(tx, ty);
+      ctx.lineTo(bx, y + 0.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = rgba(light, 0.9);
+      ctx.lineWidth = 0.6 * s;
+      ctx.beginPath();
+      ctx.moveTo(bx - sp.w * 0.5, y - 1);
+      ctx.lineTo(tx - sp.w * 0.3, ty + sp.w * 1.5);
+      ctx.stroke();
+      ctx.fillStyle = rgba(light, 0.9);
+      ctx.beginPath();
+      ctx.arc(tx - 0.2 * s, ty + 1.6 * s, 0.7 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    return;
+  }
   if (style === 'pine') {
     softShadow(ctx, x + 6 * s, y + 1, 13 * s, 5 * s, 0.4);
     ctx.fillStyle = pal.trunk;
@@ -630,7 +874,7 @@ export function bakeTerrain(grid: Grid, biome: Biome, K = 2): HTMLCanvasElement 
       const k = grid.kind(tx, ty);
       if (k !== 'grass' && k !== 'high' && k !== 'tree') continue;
       // Scattered single blades in a few shades read as texture, not as stamped clumps.
-      const n = k === 'tree' ? 14 : 30;
+      const n = (k === 'tree' ? 14 : 30) * (pal.softGround ? 0.35 : 1);
       for (let i = 0; i < n; i++) {
         const x = tx * TILE + rnd() * TILE;
         const y = ty * TILE + rnd() * TILE;
@@ -720,12 +964,21 @@ export function bakeTerrain(grid: Grid, biome: Biome, K = 2): HTMLCanvasElement 
           const r2 = seeded(tx * 97 + ty * 13 + i);
           decos.push({ y: oy, draw: () => drawTree(ctx, pal.tree, pal, ox, oy, s, r2) });
         }
+      } else if (k === 'rock' && pal.tree === 'crystal') {
+        // in the Glimmerdeep, "rocks" are great crystal outcrops
+        const r2 = seeded(tx * 53 + ty * 29);
+        decos.push({ y: y + TILE - 4, draw: () => {
+          drawRock(ctx, darken(pal.rock, 0.15), x + TILE / 2, y + TILE - 5, 0.9, r2);
+          drawTree(ctx, 'crystal', pal, x + TILE / 2 + (r2() - 0.5) * 6, y + TILE - 6, 0.75 + r2() * 0.3, r2);
+        } });
       } else if (k === 'rock') {
         const r2 = seeded(tx * 53 + ty * 29);
         decos.push({ y: y + TILE - 8, draw: () => {
           drawRock(ctx, pal.rock, x + TILE / 2 + 2, y + TILE - 8, 1.1, r2);
           drawRock(ctx, darken(pal.rock, 0.1), x + 8, y + TILE - 4, 0.55, r2);
         } });
+      } else if (k === 'ley') {
+        decos.push({ y: y + 2, draw: () => drawLey(ctx, x, y) });
       } else if (k === 'pillar') {
         decos.push({ y: y + TILE - 6, draw: () => drawPillar(ctx, pal, x + TILE / 2, y + TILE - 6) });
       } else if (k === 'fountain' && !fountainDone) {

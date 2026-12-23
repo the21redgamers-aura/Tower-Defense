@@ -1,6 +1,7 @@
 import type { EnemyKind } from '../types';
 import { INK, TAU, almondEye, bladeShape, capsule, cel, crease, darken, eyeDot, glow, oval, poly, rrect, smooth } from './ink';
 import { paintSprite, type Ctx, type Sprite } from './paint';
+import { ENEMY_LOOKS_II } from './characters2';
 
 /**
  * The cast, drawn in the inked cel style (see ink.ts). Every creature faces right
@@ -936,6 +937,7 @@ export const ENEMY_LOOKS: Readonly<Record<EnemyKind, EnemyLook>> = {
   dreadlord: { box: 110, draw: dreadlord },
   mirrorwisp: { box: 34, draw: mirrorwisp },
   lanternbearer: { box: 46, draw: lanternbearer },
+  ...ENEMY_LOOKS_II,
 };
 
 /** Paints one animation frame of an enemy. Feet sit 3px above the box bottom. */

@@ -598,6 +598,27 @@ export class Renderer {
     }
   }
 
+  /** Bastion Beetle: one violet pip per remaining shell plate, above the head. */
+  private drawPlates(ctx: CanvasRenderingContext2D, e: Enemy, alpha: number): void {
+    const x = lerp(e.px, e.x, alpha);
+    const y = lerp(e.py, e.y, alpha) - e.radius * 2.6 - 6;
+    for (let i = 0; i < 3; i++) {
+      const px = x + (i - 1) * 6;
+      const on = i < e.plates;
+      ctx.fillStyle = on ? '#b48aff' : 'rgba(40,30,60,0.6)';
+      ctx.strokeStyle = on ? '#2a1450' : 'rgba(255,255,255,0.25)';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(px, y - 3);
+      ctx.lineTo(px + 2.4, y);
+      ctx.lineTo(px, y + 3);
+      ctx.lineTo(px - 2.4, y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
   /** Gilded Courier: a bulging coin sack with a twinkle, so it reads as treasure at a glance. */
   private drawCourierSack(ctx: CanvasRenderingContext2D, x: number, y: number): void {
     const a = ctx.globalAlpha;
@@ -656,6 +677,10 @@ export class Renderer {
     const feet = y + e.radius * 0.7;
     const lift = e.flying ? 18 + Math.sin(this.time * 3 + e.id) * 2 : 0;
     const flip = e.facing < 0;
+    if (e.burrowT > 0) {
+      this.drawBurrowMound(ctx, x, feet, e);
+      return;
+    }
     softShadow(ctx, x, feet, frame.w * 0.26 * scale * (e.flying ? 0.8 : 1), frame.w * 0.08 * scale + 1, e.flying ? 0.22 : 0.4);
     if (e.elite || e.boss || e.gilded) {
       ctx.globalCompositeOperation = 'lighter';
@@ -714,7 +739,42 @@ export class Renderer {
   }
 
   /** Health bars and status badges, drawn above everything else in the world. */
+  /** A burrowed enemy is a travelling sand ridge: no sprite, no health bar, cannot be hit. */
+  private drawBurrowMound(ctx: CanvasRenderingContext2D, x: number, y: number, e: Enemy): void {
+    const big = e.boss ? 2.4 : 1;
+    const w = 9 * big;
+    const wob = Math.sin(this.time * 14 + e.id) * 0.8;
+    const sand = this.biome === 'crystal' ? '#5a5678' : this.biome === 'tundra' ? '#c8d4de' : '#c9a468';
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + 1, w * 1.2, w * 0.35, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = sand;
+    ctx.beginPath();
+    ctx.moveTo(x - w * 1.2, y + 1);
+    ctx.quadraticCurveTo(x - w * 0.3, y - w * 0.75 + wob, x + w * 0.6, y - w * 0.45);
+    ctx.quadraticCurveTo(x + w * 1.1, y - w * 0.2, x + w * 1.2, y + 1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,240,210,0.6)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x - w * 0.9, y - 0.5);
+    ctx.quadraticCurveTo(x - w * 0.3, y - w * 0.65 + wob, x + w * 0.4, y - w * 0.42);
+    ctx.stroke();
+    // kicked-up grains
+    ctx.fillStyle = sand;
+    for (let i = 0; i < 4; i++) {
+      const t = (this.time * 3 + i * 0.25 + e.id * 0.1) % 1;
+      ctx.globalAlpha = 1 - t;
+      ctx.fillRect(x - w + i * w * 0.5 - t * 4, y - w * 0.5 - t * 6, 1.4 * big, 1.4 * big);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   private drawEnemyUi(ctx: CanvasRenderingContext2D, e: Enemy, alpha: number): void {
+    if (e.burrowT > 0) return;
+    if (e.kind === 'beetle') this.drawPlates(ctx, e, alpha);
     const showBar = e.hp < e.maxHp || e.shield > 0;
     const icons: string[] = [];
     if (e.poisonStacks > 0) icons.push('poison');

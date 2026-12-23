@@ -13,6 +13,7 @@ export type BoonRarity = 'common' | 'radiant' | 'astral';
 /** Elemental affinity of each tower, used by tag-scoped boons and constellations. */
 export const TOWER_TAGS: Readonly<Record<TowerKind, readonly BoonTag[]>> = {
   watchtower: ['Wild'],
+  ballista: ['Iron', 'Wild'],
   mortar: ['Iron', 'Flame'],
   frostweaver: ['Frost'],
   arcane: ['Arcane'],

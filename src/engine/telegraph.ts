@@ -9,7 +9,7 @@ import type { World } from './world';
  */
 export const WIND_UP = 1.5;
 
-export const WindAbil = { None: 0, WebSpit: 1, AbyssalRoar: 2, RaiseLegion: 3 } as const;
+export const WindAbil = { None: 0, WebSpit: 1, AbyssalRoar: 2, RaiseLegion: 3, FrostBreath: 4, Eclipse: 5, Sandsink: 6 } as const;
 export type WindAbil = (typeof WindAbil)[keyof typeof WindAbil];
 
 export interface WindDef {
@@ -21,6 +21,9 @@ export const WIND_DEFS: Readonly<Record<number, WindDef>> = {
   [WindAbil.WebSpit]: { name: 'Web Spit', r: 96 },
   [WindAbil.AbyssalRoar]: { name: 'Abyssal Roar', r: 128 },
   [WindAbil.RaiseLegion]: { name: 'Raise Legion', r: 40 },
+  [WindAbil.FrostBreath]: { name: 'Frost Breath', r: 112 },
+  [WindAbil.Eclipse]: { name: 'Eclipse', r: 144 },
+  [WindAbil.Sandsink]: { name: 'Sandsink', r: 48 },
 };
 
 /** HP fractions at which each boss shifts phase and immediately winds up its signature ability. */
@@ -28,6 +31,9 @@ export const BOSS_PHASES: Readonly<Record<BossKind, readonly number[]>> = {
   arachna: [0.6, 0.3],
   malakor: [0.6, 0.3],
   dreadlord: [0.6, 0.3],
+  rimeclaw: [0.6, 0.3],
+  ozhar: [0.6, 0.3],
+  hollowstar: [0.66, 0.33],
 };
 
 /** The ability a boss telegraphs when it crosses a phase threshold. */
@@ -35,6 +41,9 @@ export const PHASE_ABIL: Readonly<Record<BossKind, WindAbil>> = {
   arachna: WindAbil.WebSpit,
   malakor: WindAbil.RaiseLegion,
   dreadlord: WindAbil.AbyssalRoar,
+  rimeclaw: WindAbil.FrostBreath,
+  ozhar: WindAbil.Sandsink,
+  hollowstar: WindAbil.Eclipse,
 };
 
 /** Starts a wind-up. Returns false if the boss is already winding something up. */

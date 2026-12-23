@@ -68,6 +68,7 @@ const DEATH_COLORS: Partial<Record<EnemyKind, string>> = {
 const MUZZLE: Record<TowerKind, string> = {
   watchtower: '#f4e7b0', mortar: '#ffb347', frostweaver: '#bff3ff', arcane: '#e08aff', thornward: '#9be36a',
   stormcaller: '#bfe8ff', alchemist: '#ff9a2a', paladin: '#ffe680',
+  ballista: '#e8dcc0',
 };
 
 export interface EffectOptions {
@@ -121,6 +122,12 @@ export class Effects {
     f.text = text;
     f.color = color;
     f.size = size;
+  }
+
+  /** A Skyhook bolt: a pale streak that snaps out and fades, with splinters at the far end. */
+  bolt(x1: number, y1: number, x2: number, y2: number): void {
+    if (this.beams.length < 80) this.beams.push({ x1, y1, x2, y2, life: 0.16, max: 0.16, width: 1.6, color: '#f4ead0' });
+    this.burst(x2, y2, 3, '#d8c8a0', 40, 0.3, 1.4);
   }
 
   ring(x: number, y: number, r0: number, r1: number, color: string, life: number, width = 2): void {
@@ -181,6 +188,20 @@ export class Effects {
         break;
       case 'freeze':
         this.burst(ev.x, ev.y, 6, '#bff3ff', 50, 0.4, 2, true);
+        break;
+      case 'bolt':
+        this.bolt(ev.x1, ev.y1, ev.x2, ev.y2);
+        if (ev.hits >= 3) this.float((ev.x1 + ev.x2) / 2, (ev.y1 + ev.y2) / 2 - 10, `SKEWER x${ev.hits}`, '#f4e7b0', 8, 0.8);
+        break;
+      case 'burrow':
+        this.burst(ev.x, ev.y + 4, ev.big ? 26 : 10, '#d8bc88', ev.big ? 90 : 50, 0.6, ev.big ? 3 : 2, false, 120);
+        if (ev.big) this.ring(ev.x, ev.y, 6, 50, '#e8cc90', 0.5, 3);
+        break;
+      case 'regrow':
+        this.burst(ev.x, ev.y - 6, 4, '#9aff8a', 20, 0.6, 1.6, true, -40);
+        break;
+      case 'plateBreak':
+        this.burst(ev.x, ev.y, 7, '#c8a2ff', 70, 0.45, 2, true, 80);
         break;
       case 'heal':
         this.ring(ev.x, ev.y, 4, 64, '#ff3050', 0.5, 2);

@@ -3,6 +3,7 @@ import { DIFFICULTY } from '../data/difficulty';
 import { ENEMIES } from '../data/enemies';
 import { MECHANICS, STATUS_INFO } from '../data/lore';
 import { MAPS } from '../data/maps';
+import { CAMPAIGNS, campaignMaps, campaignOf, mapNumber } from '../data/campaigns';
 import { REACTIONS, REACTION_IDS, shortTowerName } from '../data/reactions';
 import { SKILL_NODES, type SkillBranch } from '../data/skillTree';
 import { TOWERS, buildCost } from '../data/towers';
@@ -74,25 +75,28 @@ export function renderMenu(app: App, el: HTMLElement): void {
 export function renderOverworld(app: App, el: HTMLElement): void {
   clear(el);
   const endless = app.overworldEndless;
+  const campaign = campaignOf(app.selectedMap);
+  const campMaps = campaignMaps(campaign);
   const canvas = h('canvas', { width: 1408, height: 832 });
-  paintWorldMap(canvas, (id) => mapCleared(app.save, id));
+  paintWorldMap(canvas, (id) => mapCleared(app.save, id), campaign);
   const mapBox = h('div', { class: 'ow-map' }, canvas);
   const side = h('div', { class: 'ow-side panel' });
   const nodes: HTMLButtonElement[] = [];
   const select = (id: number): void => {
     app.selectedMap = id;
-    nodes.forEach((n, i) => n.classList.toggle('sel', i === id));
+    nodes.forEach((n) => n.classList.toggle('sel', Number(n.dataset.map) === id));
     renderSide();
   };
-  MAPS.forEach((m) => {
+  campMaps.forEach((m) => {
     const unlocked = endless || mapUnlocked(app.save, m.id);
     const cleared = mapCleared(app.save, m.id);
     const best = Math.max(...DIFFICULTIES.map((d) => app.save.maps[m.id]?.stars[d] ?? 0));
     const b = h('button', {
       class: `ow-node${unlocked ? '' : ' locked'}${cleared ? ' cleared' : ''}`,
       style: `left:${m.overworld[0] * 100}%;top:${m.overworld[1] * 100}%`,
+      'data-map': String(m.id),
       onclick: () => { audio.play('click'); select(m.id); },
-    }, h('span', { class: 'pin' }, String(m.id + 1)), h('span', { class: 'nm' }, m.name), cleared ? starRow(best) : unlocked ? null : icon('lock'));
+    }, h('span', { class: 'pin' }, String(mapNumber(m.id))), h('span', { class: 'nm' }, m.name), cleared ? starRow(best) : unlocked ? null : icon('lock'));
     nodes.push(b);
     mapBox.append(b);
   });
@@ -104,7 +108,7 @@ export function renderOverworld(app: App, el: HTMLElement): void {
     const prog = app.save.maps[m.id];
     const unlocked = endless || mapUnlocked(app.save, m.id);
     side.append(
-      h('h3', null, `${m.id + 1}. ${m.name}`),
+      h('h3', null, `${mapNumber(m.id)}. ${m.name}`),
       h('div', { class: 'muted' }, m.region),
       h('div', { class: 'row' },
         h('span', { class: `badge ${m.mode}` }, MODE_LABEL[m.mode]),
@@ -115,7 +119,8 @@ export function renderOverworld(app: App, el: HTMLElement): void {
     );
     side.append(recordsBlock(app, m.id));
     if (!unlocked) {
-      side.append(h('p', { class: 'bad' }, `Clear ${MAPS[m.id - 1]?.name ?? 'the previous map'} to unlock.`));
+      const prev = MAPS[m.id - 1];
+      side.append(h('p', { class: 'bad' }, prev && prev.campaign !== m.campaign ? `Finish ${CAMPAIGNS[prev.campaign]?.name ?? 'the previous campaign'} (clear ${prev.name}) to open this campaign.` : `Clear ${prev?.name ?? 'the previous map'} to unlock.`));
       return;
     }
     const diffRow = h('div', { class: 'diff-row' });
@@ -147,12 +152,35 @@ export function renderOverworld(app: App, el: HTMLElement): void {
     side.append(h('p', { class: 'muted', style: 'font-size:12px;line-height:1.4' }, m.briefing));
   };
 
-  el.append(
-    topbar(app, endless ? 'Endless Skirmish' : 'Campaign: Eldoria', [
-      shardBadge(app),
-      h('button', { onclick: () => app.show('skills', { returnTo: 'overworld' }) }, icon('shard'), 'Skill Tree'),
+  // Campaign tabs: jump to the furthest unlocked map of that campaign.
+  const tabs = h('div', { class: 'camp-tabs' });
+  for (const c of CAMPAIGNS) {
+    const list = campaignMaps(c.id);
+    const first = list[0];
+    if (!first) continue;
+    const open = endless || mapUnlocked(app.save, first.id);
+    const done = list.filter((m) => mapCleared(app.save, m.id)).length;
+    tabs.append(h('button', {
+      class: `camp-tab${c.id === campaign ? ' active' : ''}${open ? '' : ' locked'}`,
+      title: open ? c.blurb : `${c.blurb}\nFinish the previous campaign to unlock.`,
+      onclick: () => {
+        if (c.id === campaign) return;
+        audio.play('click');
+        const target = [...list].reverse().find((m) => endless || mapUnlocked(app.save, m.id)) ?? first;
+        app.selectedMap = target.id;
+        renderOverworld(app, el);
+      },
+    }, open ? null : icon('lock'), h('span', null, c.short), h('span', { class: 'camp-prog' }, `${done}/${list.length}`)));
+  }
+
+  const bar = topbar(app, endless ? 'Endless Skirmish' : 'Campaign', [
+    shardBadge(app),
+          h('button', { onclick: () => app.show('skills', { returnTo: 'overworld' }) }, icon('shard'), 'Skill Tree'),
       h('button', { onclick: () => app.show('codex', { returnTo: 'overworld' }) }, icon('book'), 'Codex'),
-    ]),
+  ]);
+  bar.insertBefore(tabs, bar.querySelector('.spacer'));
+  el.append(
+    bar,
     h('div', { class: 'ow-body' }, h('div', { class: 'ow-mapwrap' }, mapBox), side),
   );
   select(app.selectedMap);
@@ -252,7 +280,7 @@ export function renderSkills(app: App, el: HTMLElement): void {
   }
   el.append(
     topbar(app, 'Astral Skill Tree', [
-      shardBadge(app),
+    shardBadge(app),
       app.save.settings.sandbox ? h('span', { class: 'badge' }, 'Sandbox: all unlocked') : null,
       h('button', {
         title: 'Refund every shard for free',

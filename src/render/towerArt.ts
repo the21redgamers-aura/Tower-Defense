@@ -765,6 +765,104 @@ function paladin(ctx: Ctx, L: number, pathB: boolean): void {
   }
 }
 
+/** Skyhook Ballista: a squat stone bastion with a great crossbow on a turntable, aimed at the sky. */
+function ballista(ctx: Ctx, L: number): void {
+  const stone = '#8c8a86';
+  const wood = '#7a4e2a';
+  const steel = L >= 5 ? '#f0d27a' : '#c9ced6';
+  foundation(ctx, 14, stone, 5);
+  const top = GY - 13 - L * 2;
+  drum(ctx, CX, top, GY - 5, 12.5, stone, 'stone');
+  if (L >= 3) battlements(ctx, CX, top, 12.5, stone, 8);
+  // turntable
+  drum(ctx, CX, top - 3, top + 1, 10, darken(wood, 0.15), 'wood');
+  const rail = (oy: number, scale: number): void => {
+    const sx = CX - 11 * scale;
+    const sy = top - 4 + oy;
+    const ex = CX + 12 * scale;
+    const ey = top - 15 * scale + oy;
+    // stock
+    ctx.strokeStyle = darken(wood, 0.35);
+    ctx.lineWidth = 4.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(ex, ey);
+    ctx.stroke();
+    ctx.strokeStyle = wood;
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy - 0.4);
+    ctx.lineTo(ex, ey - 0.4);
+    ctx.stroke();
+    // bow limbs, perpendicular to the stock near its front
+    const fx = sx + (ex - sx) * 0.72;
+    const fy = sy + (ey - sy) * 0.72;
+    const dx = ex - sx;
+    const dy = ey - sy;
+    const len = Math.hypot(dx, dy);
+    const nx = -dy / len;
+    const ny = dx / len;
+    const span = (8 + L) * scale;
+    const back = 3.2;
+    const tipA = [fx + nx * span - (dx / len) * back, fy + ny * span - (dy / len) * back] as const;
+    const tipB = [fx - nx * span - (dx / len) * back, fy - ny * span - (dy / len) * back] as const;
+    ctx.strokeStyle = '#2a1a0e';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(tipA[0], tipA[1]);
+    ctx.quadraticCurveTo(fx + (dx / len) * 3, fy + (dy / len) * 3, tipB[0], tipB[1]);
+    ctx.stroke();
+    ctx.strokeStyle = L >= 4 ? '#5a4a6a' : '#6a4a2a';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    // drawn string back to the nut
+    const nutX = sx + (ex - sx) * 0.28;
+    const nutY = sy + (ey - sy) * 0.28;
+    ctx.strokeStyle = 'rgba(240,230,200,0.85)';
+    ctx.lineWidth = 0.6;
+    ctx.beginPath();
+    ctx.moveTo(tipA[0], tipA[1]);
+    ctx.lineTo(nutX, nutY);
+    ctx.lineTo(tipB[0], tipB[1]);
+    ctx.stroke();
+    // the bolt with a steel head
+    ctx.strokeStyle = '#d8c8a0';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(nutX, nutY - 1.6);
+    ctx.lineTo(ex + (dx / len) * 3, ey + (dy / len) * 3 - 1.6);
+    ctx.stroke();
+    const hx = ex + (dx / len) * 3;
+    const hy = ey + (dy / len) * 3 - 1.6;
+    ctx.fillStyle = steel;
+    ctx.beginPath();
+    ctx.moveTo(hx + (dx / len) * 4, hy + (dy / len) * 4);
+    ctx.lineTo(hx + nx * 1.8, hy + ny * 1.8);
+    ctx.lineTo(hx - nx * 1.8, hy - ny * 1.8);
+    ctx.closePath();
+    ctx.fill();
+    if (L >= 5) sparkle(ctx, hx + (dx / len) * 4, hy + (dy / len) * 4, 1.8, '#fff2a8');
+  };
+  if (L >= 4) rail(-5, 0.85);
+  rail(0, 1);
+  // winch wheel at the back
+  ctx.fillStyle = darken(wood, 0.25);
+  ctx.beginPath();
+  ctx.arc(CX - 9, top - 4, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#c9a46a';
+  ctx.lineWidth = 0.7;
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * Math.PI;
+    ctx.beginPath();
+    ctx.moveTo(CX - 9 + Math.cos(a) * 3, top - 4 + Math.sin(a) * 3);
+    ctx.lineTo(CX - 9 - Math.cos(a) * 3, top - 4 - Math.sin(a) * 3);
+    ctx.stroke();
+  }
+  if (L >= 2) banner(ctx, CX - 13, top + 6, '#3a5a8a', '#e8dcc0');
+}
+
 /** Paints a tower sprite. `tier` is the linear tier; dual towers pass their path levels. */
 export function drawTowerSprite(kind: TowerKind, tier: number, a: number, b: number): Sprite {
   const dual = kind === 'thornward' || kind === 'stormcaller' || kind === 'alchemist' || kind === 'paladin';
@@ -796,6 +894,9 @@ export function drawTowerSprite(kind: TowerKind, tier: number, a: number, b: num
         break;
       case 'paladin':
         paladin(ctx, L, pathB);
+        break;
+      case 'ballista':
+        ballista(ctx, L);
         break;
     }
   });

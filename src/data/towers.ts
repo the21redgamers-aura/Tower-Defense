@@ -13,7 +13,7 @@ export const DEFAULT_STATS: TowerStats = {
   vulnAmt: 0, vulnDur: 0, hasteAura: 0, rangeAura: 0,
   execute: 0, undeadMult: 1, livesPerWave: 0, stunImmuneAura: false,
   summonCount: 0, summonHp: 0, summonDmg: 0, summonRespawn: 6,
-  starfall: 0, quakeStun: 0, clusterBomblets: 0,
+  starfall: 0, quakeStun: 0, clusterBomblets: 0, airMult: 1,
 };
 
 const s = (p: Partial<TowerStats>): TowerStats => ({ ...DEFAULT_STATS, ...p });
@@ -210,8 +210,26 @@ const paladin: DualTowerDef = {
   ],
 };
 
+const ballista: LinearTowerDef = {
+  kind: 'ballista', family: 'linear', name: 'Skyhook Ballista', role: 'Piercing bolts through a whole line (hits air)',
+  desc: 'Fires a heavy bolt that skewers every enemy in a straight line. Slow to reload, brutal on lines and flyers.',
+  lore: 'Built by the sky-wardens of the Starfall Reaches to bring down storm-harpies, a Skyhook bolt has been known to pin three of them to a cliff at once.',
+  base: s({ damage: 38, range: 4.2 * T, cooldown: 1.7, attack: 'bolt', airMult: 1.25 }),
+  tiers: [
+    { name: 'Skyhook Ballista', desc: 'Bolts pierce every enemy in a line. +25% vs flyers.', cost: 150, patch: {} },
+    { name: 'Tempered Limbs', desc: '+Damage, +range.', cost: 110, patch: { damage: 56, range: 4.5 * T } },
+    { name: 'Harpoon Bolts', desc: 'The first enemy hit is pinned (slowed 40%). +60% vs flyers.', cost: 200, patch: { damage: 70, airMult: 1.6, chillSlow: 0.4, chillDur: 1.2 } },
+    { name: 'Twin Rails', desc: 'Looses two bolts at two targets.', cost: 340, patch: { damage: 88, multishot: 2 } },
+    { name: 'Starpiercer', desc: 'Bolts ignore 40% armor and crit 15% of the time. +Range.', cost: 560, patch: { damage: 150, range: 5.2 * T, armorPen: 0.4, critChance: 0.15, critMult: 2, cooldown: 1.45 } },
+  ],
+  abilities: [
+    { id: 'skewerVolley', name: 'Skewer Volley', desc: 'Looses 10 bolts in a full circle. Each pierces everything in its path for 5x damage.', cooldown: 45 },
+    { id: 'windlass', name: 'Windlass Frenzy', desc: 'Triple reload speed for 7s.', cooldown: 40 },
+  ],
+};
+
 export const TOWERS: Readonly<Record<TowerKind, TowerDef>> = {
-  watchtower, mortar, frostweaver, arcane, thornward, stormcaller, alchemist, paladin,
+  watchtower, mortar, frostweaver, arcane, thornward, stormcaller, alchemist, paladin, ballista,
 };
 
 export function buildCost(def: TowerDef): number {
