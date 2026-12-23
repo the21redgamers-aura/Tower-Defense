@@ -7,7 +7,7 @@ import type { Enemy, Projectile, ProjectileKind, Tower } from './entities';
 import { maintainSummons } from './blockers';
 import { applyBurn, applyChill, applyFreeze, applyPoison, applyShred, applyStun, applyVuln } from './status';
 import type { World } from './world';
-import { CONDUCTION_RANGE, conducts, markSmite, smiteMult } from './resonance';
+import { CONDUCTION_RANGE, conducts, lodgeBolt, markSmite, onChainHit, smiteMult } from './resonance';
 
 // ---------- effective stats ----------
 
@@ -284,6 +284,7 @@ export function chainLightning(w: World, t: Tower, first: Enemy, chains: number,
       limit++;
     }
     dealDamage(w, cur, d, 'magic', t);
+    onChainHit(w, t, cur, d);
     d *= st.chainFalloff;
     w.queryEnemiesInto(cx, cy, conduct ? 80 * CONDUCTION_RANGE : 80, near);
     let next: Enemy | null = null;
@@ -321,7 +322,10 @@ export function fireBolt(w: World, t: Tower, ang: number, reach: number, dmg: nu
   const crit = dmg > towerDamage(w, t) * 1.01;
   for (const o of boltHits) {
     const d = dmg * (o.flying ? st.airMult : 1);
-    if (first && st.chillSlow > 0) applyChill(o, st.chillSlow, st.chillDur, 0);
+    if (first) {
+      if (st.chillSlow > 0) applyChill(o, st.chillSlow, st.chillDur, 0);
+      lodgeBolt(w, o);
+    }
     first = false;
     dealDamage(w, o, d, st.dmgType, t, st.armorPen, crit);
   }

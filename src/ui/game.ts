@@ -29,7 +29,8 @@ import { diagnoseLeak, IntelUi } from './intel';
 import { boonTargetTags, TAG_BLURB, tagBadge, towersWithTag, towerTypeBadges, vetLabel } from './tags';
 import { VET_DMG, VET_KILLS } from '../engine/veteran';
 import { SHRINE_CHARGE_TIME, SHRINE_CHOICES, SHRINE_INFO, type ShrineChoice } from '../engine/shrines';
-import { commitMatchEnd, matchConfigFor, MatchTracker, type MatchOptions } from './matchTracker';
+import { commitMatchEnd, featContext, matchConfigFor, MatchTracker, type MatchOptions } from './matchTracker';
+import { newFeats, type FeatDef } from '../data/feats';
 
 /** True when the OS asks for less motion. */
 function prefersReducedMotion(): boolean {
@@ -70,6 +71,7 @@ export class GameSession {
   private sideDirty = true;
   private sideKey = '';
   private toastT = 0;
+  private featCheckT = 1;
   private bannerT = 0;
   private lastTap = { t: 0, tx: -1, ty: -1 };
   private readonly ro: ResizeObserver | null;
@@ -248,6 +250,10 @@ export class GameSession {
     const evs = this.world.drainEvents();
     for (const ev of evs) this.onEvent(ev);
     this.tracker.observe(this.world);
+    if (!this.ended && (this.featCheckT -= dt) <= 0) {
+      this.featCheckT = 1;
+      this.checkLiveFeats();
+    }
     if (!this.ended && this.world.state !== 'playing') this.finish();
     if (!this.ended && !this.drafting && this.world.boons.draft) this.openDraft();
     if (this.selected && this.selected.sold) this.deselect();
@@ -579,7 +585,26 @@ export class GameSession {
 
   // ---------- HUD ----------
 
+  /**
+   * Feats that need no victory (a big skewer, a caught courier...) are granted the moment they
+   * happen, so quitting afterwards never loses them. Win-only feats wait for the results screen.
+   */
+  private checkLiveFeats(): void {
+    if (this.app.save.settings.sandbox || this.world.state !== 'playing') return;
+    const recs = this.app.save.records;
+    const got = newFeats(recs.feats, featContext(this.app, { mapId: this.map.id, diff: this.diff, endless: this.endless, won: false, opts: this.opts, world: this.world, tracker: this.tracker }));
+    if (!got.length) return;
+    for (const f of got) recs.feats.push(f.id);
+    this.app.persist();
+    const f = got[got.length - 1] as FeatDef;
+    this.toast(`Feat earned: ${f.name} (+${f.shards} shard${f.shards > 1 ? 's' : ''})`, false);
+    this.toastEl.classList.add('feat');
+    this.toastT = 3.5;
+    audio.play('levelup');
+  }
+
   private toast(msg: string, bad: boolean): void {
+    this.toastEl.classList.remove('feat');
     setText(this.toastEl, msg);
     this.toastEl.style.borderColor = bad ? '' : 'var(--gold2)';
     this.toastEl.classList.add('show');

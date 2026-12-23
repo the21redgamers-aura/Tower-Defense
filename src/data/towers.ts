@@ -218,9 +218,9 @@ const ballista: LinearTowerDef = {
   tiers: [
     { name: 'Skyhook Ballista', desc: 'Bolts pierce every enemy in a line. +25% vs flyers.', cost: 150, patch: {} },
     { name: 'Tempered Limbs', desc: '+Damage, +range.', cost: 110, patch: { damage: 56, range: 4.5 * T } },
-    { name: 'Harpoon Bolts', desc: 'The first enemy hit is pinned (slowed 40%). +60% vs flyers.', cost: 200, patch: { damage: 70, airMult: 1.6, chillSlow: 0.4, chillDur: 1.2 } },
+    { name: 'Harpoon Bolts', desc: 'The first enemy hit is pinned (slowed 40%). +60% vs flyers.', cost: 200, patch: { damage: 78, airMult: 1.6, chillSlow: 0.4, chillDur: 1.2 } },
     { name: 'Twin Rails', desc: 'Looses two bolts at two targets.', cost: 340, patch: { damage: 88, multishot: 2 } },
-    { name: 'Starpiercer', desc: 'Bolts ignore 40% armor and crit 15% of the time. +Range.', cost: 560, patch: { damage: 150, range: 5.2 * T, armorPen: 0.4, critChance: 0.15, critMult: 2, cooldown: 1.45 } },
+    { name: 'Starpiercer', desc: 'Bolts ignore 40% armor and crit 15% of the time. +Range.', cost: 560, patch: { damage: 130, range: 5.2 * T, armorPen: 0.4, critChance: 0.15, critMult: 2, cooldown: 1.45 } },
   ],
   abilities: [
     { id: 'skewerVolley', name: 'Skewer Volley', desc: 'Looses 10 bolts in a full circle. Each pierces everything in its path for 5x damage.', cooldown: 45 },

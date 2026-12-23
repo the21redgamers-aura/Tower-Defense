@@ -9,7 +9,7 @@ import type { EnemyKind, TowerKind } from '../types';
 import { clear, h, img } from './dom';
 
 /** Threat tags shown in the wave preview, derived from enemy data. */
-export type ThreatTag = 'Armored' | 'Magic-resist' | 'Flying' | 'Splits' | 'Healer' | 'Summoner' | 'Shielder' | 'Fast' | 'Boss' | 'Mirror' | 'Hastes';
+export type ThreatTag = 'Armored' | 'Magic-resist' | 'Flying' | 'Splits' | 'Healer' | 'Summoner' | 'Shielder' | 'Fast' | 'Boss' | 'Mirror' | 'Hastes' | 'Regrows' | 'Burrows' | 'Plated' | 'Unstoppable';
 
 const ABILITY_TAGS: Partial<Record<EnemyKind, ThreatTag[]>> = {
   ogre: ['Splits'],
@@ -21,12 +21,19 @@ const ABILITY_TAGS: Partial<Record<EnemyKind, ThreatTag[]>> = {
   shaman: ['Shielder'],
   mirrorwisp: ['Mirror'],
   lanternbearer: ['Hastes'],
+  frosttroll: ['Regrows'],
+  burrower: ['Burrows'],
+  beetle: ['Plated'],
+  harpy: ['Unstoppable'],
+  rimeclaw: ['Summoner', 'Shielder'],
+  ozhar: ['Summoner', 'Burrows'],
+  hollowstar: ['Summoner', 'Shielder'],
 };
 
 const TAG_TIPS: Record<ThreatTag, string> = {
   Armored: 'Plate shrugs off physical hits: bring Mortar shred or magic.',
   'Magic-resist': 'Resists magic: bring Watchtowers or Mortars.',
-  Flying: 'Ignores the road: Mortars and Treants cannot hit it.',
+  Flying: 'Ignores the road: Mortars and Treants cannot hit it. Skyhook Ballistas deal bonus damage to it.',
   Splits: 'Bursts into smaller foes on death: kill it inside splash.',
   Healer: 'Heals its pack: kill it first.',
   Summoner: 'Raises extra monsters: focus it down early.',
@@ -35,6 +42,10 @@ const TAG_TIPS: Record<ThreatTag, string> = {
   Boss: 'A boss: save your champion abilities.',
   Mirror: 'Becomes immune to the damage type that last hit it: mix physical and magic.',
   Hastes: 'Speeds up nearby monsters: kill it first.',
+  Regrows: 'Heals quickly once nothing has hit it for 2s: keep steady fire on it.',
+  Burrows: 'Dives underground where nothing can hit it: cover the road past the dive.',
+  Plated: 'Plates block whole hits: fast attacks strip them, poison and burn ignore them.',
+  Unstoppable: 'Cannot be slowed, frozen or stunned: raw damage only.',
 };
 
 export function threatTags(kind: EnemyKind): ThreatTag[] {
@@ -65,6 +76,13 @@ const ADVICE: Partial<Record<EnemyKind, string>> = {
   spiderling: 'Frost and splash.',
   mirrorwisp: 'Mix arrows with magic; holy, poison and fire ignore the mirror.',
   lanternbearer: 'Snipe it first: its light hastens the pack.',
+  frosttroll: 'Never let it rest: steady fire stops the regrowth.',
+  burrower: 'Spread towers along the road so it surfaces in range.',
+  harpy: 'Ballistas and Watchtowers; slows do nothing.',
+  beetle: 'Fast attacks strip plates; poison and burn slip past.',
+  rimeclaw: 'Spread your towers so Frost Breath catches few.',
+  ozhar: 'Keep damage along the whole road: it surfaces anywhere.',
+  hollowstar: 'Stay out of the Eclipse ring and save abilities for the Collapse.',
 };
 
 function shortAbility(kind: EnemyKind): string {
@@ -104,11 +122,16 @@ export function diagnoseLeak(w: World, kind: EnemyKind): string {
     const list = (pick.length ? pick : kinds).slice(0, 2).map((k) => TOWERS[k].name.split(' ').pop() ?? k);
     return `Try ${list.join(' or ')}.`;
   };
+  const airPicks: TowerKind[] = w.mods.unlocked.has('ballista') ? ['ballista', 'watchtower'] : ['watchtower', 'arcane'];
   if (e.flying && air < total * 0.35) {
     return air <= 0
-      ? `It flew over everything: none of your towers hit air. ${suggest('watchtower', 'arcane')}`
-      : `It flew past: most of your damage is ground-only. ${suggest('watchtower', 'stormcaller')}`;
+      ? `It flew over everything: none of your towers hit air. ${suggest(...airPicks)}`
+      : `It flew past: most of your damage is ground-only. ${suggest(airPicks[0] as TowerKind, 'stormcaller')}`;
   }
+  if (kind === 'frosttroll') return 'It regrew between your towers. Close the gaps so something is always hitting it.';
+  if (kind === 'burrower') return 'It slipped past underground. Spread towers along the road so it surfaces inside your range.';
+  if (kind === 'beetle') return `Its plates soaked your big hits. ${suggest('watchtower', 'thornward')} Fast or poison damage strips plates.`;
+  if (kind === 'harpy') return `Slows and stuns slide off harpies. ${suggest(...airPicks)}`;
   if (e.armor >= 0.3 && phys / total > 0.5) {
     let top: TowerKind = 'watchtower';
     let best = -1;

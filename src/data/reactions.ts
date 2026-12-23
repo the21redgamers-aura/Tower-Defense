@@ -4,7 +4,7 @@ import type { TowerKind } from '../types';
  * Resonance: elemental reactions between different towers' statuses.
  * A "primer" tower leaves a status on an enemy; a "trigger" tower's hit detonates it.
  */
-export type ReactionId = 'shatter' | 'wildfire' | 'conduction' | 'smite' | 'brittle';
+export type ReactionId = 'shatter' | 'wildfire' | 'conduction' | 'smite' | 'brittle' | 'lightningRod';
 
 export interface ReactionDef {
   id: ReactionId;
@@ -40,6 +40,11 @@ export const REACTION_TUNING = {
   smiteMrIgnore: 0.5,
   /** Brittle Plate: shred stacks needed; arrows then ignore all armor. */
   brittleShred: 3,
+  /** Lightning Rod: how long a Ballista bolt stays lodged, the bonus on the struck foe and the arc to neighbours. */
+  rodDur: 4,
+  rodBonus: 0.6,
+  rodArc: 0.4,
+  rodRadius: 48,
 } as const;
 
 export const REACTIONS: Readonly<Record<ReactionId, ReactionDef>> = {
@@ -67,6 +72,11 @@ export const REACTIONS: Readonly<Record<ReactionId, ReactionDef>> = {
     id: 'brittle', name: 'Brittle Plate', label: 'BRITTLE!', color: '#e0c890',
     primers: ['alchemist', 'mortar'], trigger: 'watchtower', cooldown: 2,
     desc: 'Arrows striking an armored enemy with 3+ Shred stacks ignore its armor completely.',
+  },
+  lightningRod: {
+    id: 'lightningRod', name: 'Lightning Rod', label: 'LIGHTNING ROD!', color: '#c8e6ff',
+    primers: ['ballista'], trigger: 'stormcaller', cooldown: 2,
+    desc: 'A Ballista bolt stays lodged in the first foe it hits for 4s. Chain lightning striking a lodged bolt deals +60% to that foe and arcs 40% of the hit to every foe within 1.5 tiles, flyers included.',
   },
 };
 

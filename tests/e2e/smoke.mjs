@@ -48,9 +48,12 @@ try {
   await shot(page, '01-menu');
 
   // Codex, skills, settings round trips
-  await page.click('text=Codex & Bestiary');
+  await page.click('#screen-menu >> button:has-text("Feats")');
+  await page.waitForSelector('#screen-codex.active .feat-grid .feat');
+  await page.click('#screen-codex >> button:has-text("Back")');
+  await page.click('#screen-menu >> button:has-text("Codex")');
   await page.waitForSelector('#screen-codex.active .cx-detail h2');
-  for (const tab of ['Bestiary', 'Bosses', 'Status Effects', 'Mechanics', 'Towers']) await page.click(`#screen-codex >> text=${tab}`);
+  for (const tab of ['Bestiary', 'Bosses', 'Status Effects', 'Mechanics', 'Feats', 'Towers']) await page.click(`#screen-codex >> button:has-text("${tab}")`);
   await shot(page, '02-codex');
   await page.click('#screen-codex >> button:has-text("Back")');
   await page.click('text=Astral Skill Tree');

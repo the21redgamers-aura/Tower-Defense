@@ -1,4 +1,5 @@
 import { DIFFICULTY } from '../data/difficulty';
+import { featShards } from '../data/feats';
 import { MAPS } from '../data/maps';
 import { LEGACY_SKILL_IDS, SKILL_BY_ID, SKILL_NODES, maxRank, skillCostUpTo } from '../data/skillTree';
 import { DIFFICULTIES, type Difficulty } from '../types';
@@ -141,6 +142,7 @@ export function shardsEarned(save: SaveV1): number {
     n += Math.floor(m.endlessBest / 10);
   }
   n += dailyClears(save.records);
+  n += featShards(save.records.feats);
   return n;
 }
 

@@ -4,6 +4,7 @@ import { ENEMIES } from '../data/enemies';
 import { MECHANICS, STATUS_INFO } from '../data/lore';
 import { MAPS } from '../data/maps';
 import { CAMPAIGNS, campaignMaps, campaignOf, mapNumber } from '../data/campaigns';
+import { FEATS, FEAT_SHARDS_TOTAL, featShards } from '../data/feats';
 import { REACTIONS, REACTION_IDS, shortTowerName } from '../data/reactions';
 import { SKILL_NODES, type SkillBranch } from '../data/skillTree';
 import { TOWERS, buildCost } from '../data/towers';
@@ -57,7 +58,10 @@ export function renderMenu(app: App, el: HTMLElement): void {
         h('button', { class: 'big', onclick: go(() => { app.overworldEndless = true; app.show('overworld', { returnTo: 'menu' }); }) }, icon('infinity'), 'Endless Skirmish'),
         h('button', { class: 'big', onclick: go(() => openDailyTrial(app)) }, icon('star'), 'Daily Astral Trial'),
         h('button', { class: 'big', onclick: go(() => app.show('skills', { returnTo: 'menu' })) }, icon('shard'), 'Astral Skill Tree'),
-        h('button', { class: 'big', onclick: go(() => app.show('codex', { returnTo: 'menu' })) }, icon('book'), 'Codex & Bestiary'),
+        h('div', { class: 'menu-row' },
+          h('button', { class: 'big', onclick: go(() => { codexTab = 'towers'; app.show('codex', { returnTo: 'menu' }); }) }, icon('book'), 'Codex'),
+          h('button', { class: 'big', onclick: go(() => { codexTab = 'feats'; app.show('codex', { returnTo: 'menu' }); }) }, icon('trophy'), `Feats ${app.save.records.feats.length}/${FEATS.length}`),
+        ),
         h('button', { class: 'big', onclick: go(() => app.show('settings', { returnTo: 'menu' })) }, icon('gear'), 'Settings'),
       ),
     ),
@@ -292,14 +296,14 @@ export function renderSkills(app: App, el: HTMLElement): void {
         },
       }, icon('refresh'), 'Free Respec'),
     ].filter((x): x is HTMLElement => x !== null)),
-    h('div', { class: 'muted', style: 'padding:6px 12px;font-size:12px' }, 'Earn Astral Shards from Campaign stars (1x / 2x / 3x by difficulty) and every 10 waves of your Endless personal best. Respec is always free.'),
+    h('div', { class: 'muted', style: 'padding:6px 12px;font-size:12px' }, 'Earn Astral Shards from Campaign stars (1x / 2x / 3x by difficulty) every 10 waves of your Endless personal best, Daily Trial clears and Feats. Respec is always free.'),
     body,
   );
 }
 
 // ---------------- codex ----------------
 
-type CodexTab = 'towers' | 'enemies' | 'bosses' | 'status' | 'resonance' | 'mechanics';
+type CodexTab = 'towers' | 'enemies' | 'bosses' | 'status' | 'resonance' | 'mechanics' | 'feats';
 let codexTab: CodexTab = 'towers';
 let codexSel = '';
 
@@ -308,9 +312,13 @@ export function renderCodex(app: App, el: HTMLElement): void {
   const tabs = h('div', { class: 'cx-tabs' });
   const list = h('div', { class: 'cx-list panel' });
   const detail = h('div', { class: 'cx-detail panel' });
-  const tabDefs: [CodexTab, string][] = [['towers', 'Towers'], ['enemies', 'Bestiary'], ['bosses', 'Bosses'], ['status', 'Status Effects'], ['resonance', 'Resonance'], ['mechanics', 'Mechanics']];
+  const tabDefs: [CodexTab, string][] = [['towers', 'Towers'], ['enemies', 'Bestiary'], ['bosses', 'Bosses'], ['status', 'Status Effects'], ['resonance', 'Resonance'], ['mechanics', 'Mechanics'], ['feats', 'Feats']];
   for (const [id, name] of tabDefs) {
     tabs.append(h('button', { class: codexTab === id ? 'active small' : 'small', onclick: () => { codexTab = id; codexSel = ''; renderCodex(app, el); } }, name));
+  }
+  if (codexTab === 'feats') {
+    el.append(topbar(app, 'Codex & Bestiary', [tabs]), featsPanel(app));
+    return;
   }
   const entries: { id: string; name: string; icon: string; unseen?: boolean; show: () => void }[] = [];
   if (codexTab === 'towers') {
@@ -355,6 +363,31 @@ export function renderCodex(app: App, el: HTMLElement): void {
   const cur = entries.find((e) => e.id === codexSel) ?? entries[0];
   cur?.show();
   el.append(topbar(app, 'Codex & Bestiary', [tabs]), h('div', { class: 'cx-body' }, list, detail));
+}
+
+function featsPanel(app: App): HTMLElement {
+  const have = new Set(app.save.records.feats);
+  const earnedShards = featShards(app.save.records.feats);
+  const box = h('div', { class: 'feats panel' },
+    h('div', { class: 'feats-head' },
+      h('h2', null, icon('trophy'), ' Feats'),
+      h('div', { class: 'muted' }, `${have.size} of ${FEATS.length} earned · `, h('span', { class: 'gold' }, icon('shard'), ` ${earnedShards} / ${FEAT_SHARDS_TOTAL} shards`)),
+      app.save.settings.sandbox ? h('div', { class: 'bad', style: 'font-size:12px' }, 'Feats cannot be earned while Sandbox mode is on.') : null,
+    ),
+  );
+  for (const group of ['Campaign', 'Battle', 'Mastery'] as const) {
+    const grid = h('div', { class: 'feat-grid' });
+    for (const f of FEATS.filter((x) => x.group === group)) {
+      const got = have.has(f.id);
+      grid.append(h('div', { class: `feat${got ? ' earned' : ''}` },
+        h('div', { class: 'feat-ico' }, icon(got ? 'trophy' : 'lock')),
+        h('div', { class: 'feat-body' }, h('b', null, f.name), h('div', { class: 'muted' }, f.desc)),
+        h('div', { class: 'feat-reward gold' }, icon('shard'), ` ${f.shards}`),
+      ));
+    }
+    box.append(h('h3', { class: 'gold' }, group), grid);
+  }
+  return box;
 }
 
 function pct(n: number): string {

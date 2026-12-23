@@ -1,4 +1,4 @@
-import type { DualTowerKind } from '../types';
+import type { TowerKind } from '../types';
 
 export type SkillBranch = 'guild' | 'treasury' | 'arcane';
 
@@ -7,7 +7,7 @@ export type SkillBranch = 'guild' | 'treasury' | 'arcane';
  * `amount` of each rank is added on top of the ranks below it.
  */
 export type SkillEffect =
-  | { t: 'unlockTower'; tower: DualTowerKind }
+  | { t: 'unlockTower'; tower: TowerKind }
   | { t: 'champStart'; amount: number }
   | { t: 'champUltimate' }
   | { t: 'startGold'; amount: number }
@@ -50,6 +50,7 @@ export const SKILL_NODES: readonly SkillNode[] = [
   { id: 'g_storm', branch: 'guild', name: 'Skyreach Pact', desc: 'Unlock the Stormcaller Totem.', requires: [], ranks: [{ cost: 3, effect: { t: 'unlockTower', tower: 'stormcaller' }, label: 'Unlock' }] },
   { id: 'g_alch', branch: 'guild', name: 'Sunfire Charter', desc: 'Unlock the Sunfire Alchemist.', requires: [], ranks: [{ cost: 3, effect: { t: 'unlockTower', tower: 'alchemist' }, label: 'Unlock' }] },
   { id: 'g_pal', branch: 'guild', name: 'Oath of Dawn', desc: 'Unlock the Paladin Sanctum.', requires: [], ranks: [{ cost: 3, effect: { t: 'unlockTower', tower: 'paladin' }, label: 'Unlock' }] },
+  { id: 'g_ballista', branch: 'guild', name: "Sky-Warden's Writ", desc: 'Bring the Skyhook Ballista to every map (it is always free in Campaign II).', requires: [], ranks: [{ cost: 4, effect: { t: 'unlockTower', tower: 'ballista' }, label: 'Unlock' }] },
   {
     id: 'g_champ2', branch: 'guild', name: 'Herald of the Crown', desc: 'Your Ascendant Champion starts at a higher level.', requires: [],
     ranks: scaled((a) => ({ t: 'champStart', amount: a }), [[4, 1], [7, 1], [11, 1]], (a) => `+${a} starting level`),

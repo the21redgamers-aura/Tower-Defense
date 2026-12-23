@@ -1,5 +1,6 @@
 import { isDateKey } from '../data/daily';
 import { ENEMIES } from '../data/enemies';
+import { FEAT_BY_ID } from '../data/feats';
 import { MAPS } from '../data/maps';
 import { DIFFICULTIES, type Difficulty, type EnemyKind } from '../types';
 
@@ -32,6 +33,8 @@ export interface Records {
   /** Daily Trial bests by local date (YYYY-MM-DD). Each won date is worth +1 Astral Shard. */
   daily: Record<string, DailyResult>;
   bestiary: Partial<Record<EnemyKind, BestiaryEntry>>;
+  /** Ids of earned Feats, in the order they were earned. */
+  feats: string[];
 }
 
 export const KEEPER_NOTE_KILLS = 25;
@@ -42,7 +45,7 @@ export function defaultMapRecord(): MapRecord {
 }
 
 export function defaultRecords(): Records {
-  return { maps: MAPS.map(() => defaultMapRecord()), daily: {}, bestiary: {} };
+  return { maps: MAPS.map(() => defaultMapRecord()), daily: {}, bestiary: {}, feats: [] };
 }
 
 // ---------- validation ----------
@@ -96,6 +99,11 @@ export function validateRecords(v: unknown): Records {
       const kills = int(e.kills, 0, 0, 1e9);
       out.bestiary[k] = { seen: e.seen === true || kills > 0, kills };
     }
+  }
+  if (Array.isArray(v.feats)) {
+    const seen = new Set<string>();
+    for (const id of v.feats) if (typeof id === 'string' && FEAT_BY_ID.has(id) && !seen.has(id)) seen.add(id);
+    out.feats = [...seen];
   }
   return out;
 }

@@ -12,6 +12,7 @@ interface EnemyReso {
   /** w.time at which each reaction may fire again on this enemy. */
   ready: Partial<Record<ReactionId, number>>;
   smiteUntil: number;
+  rodUntil: number;
 }
 
 export interface ResonanceState {
@@ -48,7 +49,7 @@ function entry(w: World, e: Enemy): EnemyReso {
   let r = s.perEnemy.get(e.id);
   if (!r) {
     if (s.perEnemy.size > 2 * w.enemies.length + 64) prune(w, s);
-    r = { ready: {}, smiteUntil: -1 };
+    r = { ready: {}, smiteUntil: -1, rodUntil: -1 };
     s.perEnemy.set(e.id, r);
   }
   return r;
@@ -160,4 +161,34 @@ export function arrowArmorPen(w: World, src: Tower | null, e: Enemy, base: numbe
   if (e.armor - 0.1 * e.shred - base <= 0) return base;
   if (tryReact(w, e, 'brittle')) announce(w, 'brittle', e.x, e.y);
   return 1;
+}
+
+// ---------- Lightning Rod: lodged Ballista bolt + Stormcaller chain ----------
+
+export function lodgeBolt(w: World, e: Enemy): void {
+  if (!e.alive) return;
+  entry(w, e).rodUntil = w.time + RT.rodDur;
+}
+
+export function hasLodgedBolt(w: World, e: Enemy): boolean {
+  const r = resonance(w).perEnemy.get(e.id);
+  return !!r && w.time < r.rodUntil;
+}
+
+/** Called for each chain hop after its damage. Discharges a lodged bolt into the foe and its neighbours. */
+export function onChainHit(w: World, t: Tower, e: Enemy, hit: number): void {
+  if (!hasLodgedBolt(w, e) || !tryReact(w, e, 'lightningRod')) return;
+  const x = e.x;
+  const y = e.y;
+  const r = entry(w, e);
+  r.rodUntil = -1;
+  if (e.alive) dealDamage(w, e, hit * RT.rodBonus, 'magic', t);
+  w.queryEnemiesInto(x, y, RT.rodRadius, near);
+  for (const o of near) {
+    if (o === e || !o.alive) continue;
+    if (Math.hypot(o.x - x, o.y - y) > RT.rodRadius + o.radius * 0.5) continue;
+    dealDamage(w, o, hit * RT.rodArc, 'magic', t);
+  }
+  w.emit({ t: 'pulse', x, y, r: RT.rodRadius, color: REACTIONS.lightningRod.color });
+  announce(w, 'lightningRod', x, y);
 }
