@@ -678,18 +678,24 @@ export class GameSession {
     }
     side.append(h('div', { class: 'side-head' }, h('h3', null, 'Build'),
       h('button', { class: 'small guide-btn', title: 'Tower Guide (G): what every tower and type does', onclick: () => this.openTowerGuide() }, icon('book'), 'Guide')));
+    // Compact two-column grid so all eight towers fit without scrolling; full details live in
+    // the tooltip and the Tower Guide.
+    const grid = h('div', { class: 'build-grid' });
     for (const k of TOWER_KINDS) {
       const def = TOWERS[k];
       const unlocked = w.mods.unlocked.has(k);
       const cost = buildCost(def);
       const btn = h('button', {
         class: `build-btn${this.placing === k ? ' sel' : ''}${unlocked ? '' : ' locked'}`,
-        title: unlocked ? `${def.name}: ${def.desc}` : 'Unlock in the Astral Skill Tree',
+        title: unlocked ? `${def.name} (${cost}g)\n${def.role}\n${def.desc}` : `${def.name}: unlock in the Astral Skill Tree`,
         onclick: () => this.selectPlacing(k),
-      }, img(sprites.towerIcon(k, 1)), h('span', { class: 'nm' }, def.name, towerTypeBadges(k)), h('span', { class: 'cost' }, unlocked ? `${cost}g · ${def.role}` : 'Unlock in Skill Tree'));
+      }, img(sprites.towerIcon(k, 1)),
+      h('span', { class: 'nm' }, def.name),
+      h('span', { class: 'bb-foot' }, h('span', { class: 'cost' }, unlocked ? `${cost}g` : icon('lock')), towerTypeBadges(k)));
       if (unlocked) this.gated.push({ el: btn, ok: () => w.gold >= cost || this.placing === k });
-      side.append(btn);
+      grid.append(btn);
     }
+    side.append(grid);
     this.renderBoonList(side);
     side.append(h('div', { class: 'muted', style: 'font-size:11px;line-height:1.4' },
       this.placing ? 'Click a tile to build. Shift+click to keep building. Right-click or Esc to cancel. On touch: tap twice to confirm.' : 'Select a tower to inspect, upgrade, sell or crown it.'));
@@ -718,7 +724,7 @@ export class GameSession {
         h('span', { class: 'k' }, 'Rate'), h('span', null, `${towerRate(w, t).toFixed(2)}/s`),
         h('span', { class: 'k' }, 'Air'), h('span', null, t.stats.hitsAir ? 'Yes' : 'No'),
         h('span', { class: 'k' }, 'Kills'), h('span', null, String(t.kills)),
-        h('span', { class: 'k' }, 'Veteran'), h('span', { title: `Towers earn a rank at ${VET_KILLS.join(', ')} kills. Each rank adds +${Math.round(VET_DMG * 100)}% damage.` }, vetLabel(t)),
+        h('span', { class: 'k' }, 'Veteran'), h('span', { class: 'vet', title: `Towers earn a rank at ${VET_KILLS.join(', ')} kills. Each rank adds +${Math.round(VET_DMG * 100)}% damage.` }, vetLabel(t)),
       ),
     );
     const reso = resonanceHint(t.kind);
@@ -782,10 +788,10 @@ export class GameSession {
       for (const a of def.abilities) side.append(h('div', { style: 'font-size:11px' }, h('b', { class: 'gold' }, a.name), `: ${a.desc}`));
     }
 
-    side.append(
-      this.opts.purist ? h('button', { class: 'danger', disabled: true, title: 'Purist runs cannot sell' }, 'Selling disabled (Purist)') : h('button', { class: 'danger', title: 'Sell (Backspace/Delete)', onclick: () => this.sellSelected() }, `Sell for ${w.sellValue(t)}g`),
-      h('button', { class: 'small', onclick: () => this.deselect() }, 'Close (Esc)'),
-    );
+    side.append(h('div', { class: 'insp-foot' },
+      this.opts.purist ? h('button', { class: 'danger', disabled: true, title: 'Purist runs cannot sell' }, 'No selling') : h('button', { class: 'danger', title: 'Sell (Backspace/Delete)', onclick: () => this.sellSelected() }, `Sell ${w.sellValue(t)}g`),
+      h('button', { class: 'small', title: 'Close (Esc)', onclick: () => this.deselect() }, 'Close'),
+    ));
   }
 
   // ---------- Astral Boons ----------
